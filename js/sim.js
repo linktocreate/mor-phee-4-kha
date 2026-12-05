@@ -154,12 +154,12 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
   function hitGhost(d, dmg, push) {
     const g = S.ghost;
     if (S.phase === 'fight' && dmg > 0) {
-      g.hp = Math.max(0, g.hp - dmg); d.stats.dmg += dmg; S.tc.dmg += dmg; anim(g, 'hit', 0.25); sfx('ghostHit', g); fxBurst(g, 0xd7b8ff, 14, 1.6, 4);
+      g.hp = Math.max(0, g.hp - dmg); d.stats.dmg += dmg; S.tc.dmg += dmg; anim(g, 'hit', 0.25); sfx('chomp', g); sfx('ghostHit', g); fxBurst(g, 0xd7b8ff, 14, 1.6, 4);
       float(g, `-${dmg % 1 ? dmg.toFixed(1) : dmg}`, '#ffd27a', 3.1);
     } else {
       if (g.ctl !== 'remote') { const dx = g.x - d.x, dz = g.z - d.z, l = Math.hypot(dx, dz) || 1; g.x += dx / l * push; g.z += dz / l * push; resolve(g, 0.7); }
       if (g.antiT <= 0 && g.windT > 0) { g.windT = 0; g.cd.atk = Math.max(g.cd.atk, 0.8); g.antiT = CFG.ANTI; float(g, 'ขัดจังหวะการตี!', '#ffd27a', 3.7); }
-      anim(g, 'hit', 0.3); sfx('bite', g); fxBurst(g, 0x9fe6ff, 8, 1.4, 3);
+      anim(g, 'hit', 0.3); sfx('ward', g); fxBurst(g, 0x9fe6ff, 8, 1.4, 3);
       float(g, 'ไล่ถอย! (ยังทำร้ายผีไม่ได้)', '#9fe6ff', 3.1);
     }
   }
@@ -184,20 +184,20 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
   function doSkill(d) {
     if (!alive(d) || d.cd.skill > 0) return false;
     const g = S.ghost, r = ROLES[d.role].id;
-    if (r === 'soldier') { d.shieldT = 5; d.shieldHits = 1; fxRing(d, 0x9fe6ff, 2.5, 0.6, 0.8); float(d, 'เกราะ 5 วิ', '#9fe6ff'); }
+    if (r === 'soldier') { sfx('shield', d); d.shieldT = 5; d.shieldHits = 1; fxRing(d, 0x9fe6ff, 2.5, 0.6, 0.8); float(d, 'เกราะ 5 วิ', '#9fe6ff'); }
     else if (r === 'nurse') {
       const c = S.dogs.filter((o) => alive(o) && o.hp < o.maxHp && dist(o, d) < 4.5).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
       if (!c) { feed('ไม่มีเพื่อนที่ต้องรักษาในระยะ', d.idx); return false; }
       c.hp += 1; emit('heal', { d: c.idx }); anim(c, 'heal', 1.0); if (c !== d) feed(`${nm(d)} รักษา ${nm(c)}`);
     } else if (r === 'fighter') {
       if (g.dead || dist(d, g) > 2.8) { feed('ผีอยู่ไกลเกินไป', d.idx); return false; }
-      d.h = Math.atan2(g.x - d.x, g.z - d.z); hitGhost(d, S.phase === 'fight' ? 15 * 1.5 : 0, 3); fxBurst(g, 0xff7a5a, 20, 1.5, 5);
-    } else if (r === 'detective') { reveal(5); feed(`${nm(d)} เผยตำแหน่งผี 5 วิ`); }
-    else if (r === 'runner') { d.boostT = 5; fxRing(d, 0x9fe6ff, 3, 0.5); float(d, 'เร่งฝีเท้า!', '#9fe6ff'); }
+      sfx('claw', g); d.h = Math.atan2(g.x - d.x, g.z - d.z); hitGhost(d, S.phase === 'fight' ? 15 * 1.5 : 0, 3); fxBurst(g, 0xff7a5a, 20, 1.5, 5);
+    } else if (r === 'detective') { sfx('reveal', d); reveal(5); feed(`${nm(d)} เผยตำแหน่งผี 5 วิ`); }
+    else if (r === 'runner') { sfx('boost', d); d.boostT = 5; fxRing(d, 0x9fe6ff, 3, 0.5); float(d, 'เร่งฝีเท้า!', '#9fe6ff'); }
     else if (r === 'mystic') {
       if (g.dead || dist(d, g) > 8) { feed('ผีอยู่ไกลเกิน 8 เมตร', d.idx); return false; }
       if (!stunGhost(3)) { feed('ผีกำลังต้านทาน ลองใหม่อีกสักครู่', d.idx); return false; }
-      fxBurst(g, 0xffd27a, 24, 1.8, 3);
+      fxBurst(g, 0xffd27a, 24, 1.8, 3); sfx('yan', g);
     }
     d.cd.skill = ROLES[d.role].cd; anim(d, 'skill', 0.5); S.tc.skill++;
     return true;
@@ -205,10 +205,10 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
   function useItem(d) {
     if (!alive(d) || !d.item) return false;
     const it = d.item, g = S.ghost;
-    if (it === 'yan') { if (g.dead || dist(d, g) > 8) { feed('ผีต้องอยู่ในระยะ 8 เมตร', d.idx); return false; } if (!stunGhost(3)) { feed('ผีกำลังต้านทาน', d.idx); return false; } fxBurst(g, 0xffd27a, 24, 1.8, 3); }
+    if (it === 'yan') { if (g.dead || dist(d, g) > 8) { feed('ผีต้องอยู่ในระยะ 8 เมตร', d.idx); return false; } if (!stunGhost(3)) { feed('ผีกำลังต้านทาน', d.idx); return false; } fxBurst(g, 0xffd27a, 24, 1.8, 3); sfx('yan', g); }
     else if (it === 'water') { if (d.hp >= d.maxHp) { feed('พลังเต็มอยู่แล้ว', d.idx); return false; } d.hp += 1; emit('heal', { d: d.idx }); anim(d, 'heal', 1.0); }
-    else if (it === 'bell') { reveal(5); sfx('chime', d); }
-    else if (it === 'charm') { d.charmT = 10; fxRing(d, 0xffd27a, 2.4, 0.6, 0.8); }
+    else if (it === 'bell') { reveal(5); sfx('bell', d); }
+    else if (it === 'charm') { sfx('shield', d); d.charmT = 10; fxRing(d, 0xffd27a, 2.4, 0.6, 0.8); }
     feed(`${nm(d)} ใช้${ITEMS[it]}`); float(d, ITEMS[it], '#ffe2a0', 2.1); d.item = null; S.tc.items++; S.tc.lastItem = it;
     return true;
   }
@@ -242,7 +242,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
       s.progress = Math.min(1, s.progress + add); d.stats.seal += add;
       if (s.progress >= 1) {
         s.open = true; s.occ = null; d.chan = null;
-        fxBurst(s, 0xffd27a, 40, 1.5, 6); fxRing(s, 0xffd27a, 10, 0.9, 0.5); sfx('chime', s); emit('sealOpen', { s: s.i });
+        fxBurst(s, 0xffd27a, 40, 1.5, 6); fxRing(s, 0xffd27a, 10, 0.9, 0.5); sfx('chime', s); sfx('sealDone', s); emit('sealOpen', { s: s.i });
         const n = S.seals.filter((x) => x.open).length;
         feed(`จุดอาคม ${s.i + 1} (${s.zone}) ฟื้นพลังแล้ว · ${n}/3`);
         if (n === 3) enterFight(); else banner(`ฟื้นพลังอาคม ${n} / 3`, 1.6);
@@ -257,7 +257,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
     return true;
   }
   function openChest(d, c) {
-    c.lid = true;
+    c.lid = true; sfx('chest', c);
     if (!d.item) { d.item = c.item; c.item = null; c.opened = true; feed(`${nm(d)} ได้${ITEMS[d.item]}`); return; }
     if (d.ctl === 'bot') return;
     emit('loot', { d: d.idx, c: S.chests.indexOf(c), item: c.item, have: d.item });
@@ -460,7 +460,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
     const victims = S.dogs.filter((d) => alive(d) && inShape(d));
     let hit = false;
     for (const v of victims) if (damageDog(v)) { hit = true; if (v.ctl !== 'remote') { const k = dist(v, g) || 1; v.x += (v.x - g.x) / k * 1.2; v.z += (v.z - g.z) / k * 1.2; resolve(v, 0.42); } }
-    if (hit) { g.lastHitT = S.t; g.targetT = 0; sfx('bite', g); if (g.ctl !== 'bot') float(g, `ตีโดน ${victims.length > 1 ? victims.length + ' ตัว' : ''}!`, '#ff9aa4', 3.4); }
+    if (hit) { g.lastHitT = S.t; g.targetT = 0; sfx('slash', g); if (g.ctl !== 'bot') float(g, `ตีโดน ${victims.length > 1 ? victims.length + ' ตัว' : ''}!`, '#ff9aa4', 3.4); }
     else { sfx('whoosh', g); if (g.ctl !== 'bot') float(g, victims.length ? 'หมากันได้' : 'ตีพลาด (ต้องอยู่ใกล้กว่านี้)', '#c9bedd', 3.4); }
   }
   function ghostScream(g) {
@@ -471,7 +471,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
     const t = GHOSTS[g.type]; if (g.cd.dash > 0 || g.windT > 0 || g.stunT > 0) return;
     if (t.id === 'tailhong') { startDash(g, a); return; }
     g.cd.dash = t.c1;
-    if (t.id === 'sambhavesi') { g.invisT = 5; fxBurst(g, 0xdfe8ff, 30, 1.5, 3); float(g, 'หายตัว 5 วิ', '#dfe8ff', 3.4, -1); sfx('whoosh', g); }
+    if (t.id === 'sambhavesi') { g.invisT = 5; fxBurst(g, 0xdfe8ff, 30, 1.5, 3); float(g, 'หายตัว 5 วิ', '#dfe8ff', 3.4, -1); sfx('vanish', g); }
     if (t.id === 'guardian') { g.traps.push({ x: g.x, z: g.z }); if (g.traps.length > 2) g.traps.shift(); fxRing(g, 0xd8c070, 3, 0.6, 0.1); float(g, `วางกับดัก (${g.traps.length}/2)`, '#d8c070', 3.4, -1); }
     if (t.id === 'pret') { g.h = a; g.windT = 0.6; g.windKind = 'line'; anim(g, 'windup', 0.6); sfx('windup', g); }
   }
@@ -497,7 +497,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
       if (!alive(d)) continue;
       for (let i = g.traps.length - 1; i >= 0; i--) {
         const tr = g.traps[i];
-        if (Math.hypot(d.x - tr.x, d.z - tr.z) < 1.1) { g.traps.splice(i, 1); d.slowT = 3; d.seenT = 4; d.chan = null; fxRing(tr, 0xd8c070, 4, 0.5, 0.2); float(d, 'ติดกับดัก!', '#ffd27a'); sfx('bite', d); }
+        if (Math.hypot(d.x - tr.x, d.z - tr.z) < 1.1) { g.traps.splice(i, 1); d.slowT = 3; d.seenT = 4; d.chan = null; fxRing(tr, 0xd8c070, 4, 0.5, 0.2); sfx('trap', d); float(d, 'ติดกับดัก!', '#ffd27a'); sfx('bite', d); }
       }
       if (g.seeT > 0 && g.traps.some((tr) => Math.hypot(d.x - tr.x, d.z - tr.z) < 9)) d.seenT = Math.max(d.seenT, 0.4);
     }

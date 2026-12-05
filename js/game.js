@@ -47,16 +47,22 @@ addEventListener('resize', () => {
 
 // ---------------------------------------------------------------- audio (synth, no files)
 let AC = null, master = null;
+let REV = null, SPK = null;
 function audioInit() {
   if (AC) { AC.resume?.(); return; }
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     master = AC.createGain(); master.gain.value = 0.6; master.connect(AC.destination);
-    MUS.bus = AC.createGain(); MUS.bus.gain.value = MUS.on ? 0.5 : 0; MUS.bus.connect(master); MUS.next = AC.currentTime + 0.2;
-    const drone = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain();
-    drone.type = 'sawtooth'; drone.frequency.value = 55; f.type = 'lowpass'; f.frequency.value = 180; g.gain.value = 0.05;
-    drone.connect(f).connect(g).connect(master); drone.start();
-    const lfo = AC.createOscillator(), lg = AC.createGain(); lfo.frequency.value = 0.08; lg.gain.value = 60; lfo.connect(lg).connect(f.frequency); lfo.start();
+    // long dark reverb (generated impulse) so everything sounds like an empty temple at night
+    const len = AC.sampleRate * 3.2, ir = AC.createBuffer(2, len, AC.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+    REV = AC.createConvolver(); REV.buffer = ir; const rg = AC.createGain(); rg.gain.value = 0.55; REV.connect(rg).connect(master);
+    SPK = AC.createGain(); SPK.gain.value = 1; SPK.connect(master); SPK.connect(REV);
+    MUS.bus = AC.createGain(); MUS.bus.gain.value = MUS.on ? 0.5 : 0; MUS.bus.connect(master); MUS.bus.connect(REV); MUS.next = AC.currentTime + 0.2;
+    // drone: two slightly detuned saws beat against each other + a low tritone underneath
+    const f = AC.createBiquadFilter(), g = AC.createGain(); f.type = 'lowpass'; f.frequency.value = 220; g.gain.value = 0.045; f.connect(g).connect(master); g.connect(REV);
+    for (const fr of [55, 55.6, 77.8]) { const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fr; o.connect(f); o.start(); }
+    const lfo = AC.createOscillator(), lg = AC.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 90; lfo.connect(lg).connect(f.frequency); lfo.start();
   } catch (e) { AC = null; }
 }
 function tone(freq, dur, type = 'sine', vol = 0.3, slide = 0, at = 0, out = null) {
@@ -82,12 +88,48 @@ const SFX = {
   ghostHit: (v = 0.2) => { tone(660, 0.25, 'sine', v, 0.5); noise(0.15, v * 0.75, 3000, 4); },
   chime: (v = 0.22) => { [784, 988, 1175].forEach((f, i) => setTimeout(() => tone(f, 0.9, 'sine', v), i * 110)); },
   big: () => { tone(98, 1.6, 'sawtooth', 0.35, 0.5); [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 1.2, 'triangle', 0.2), i * 120)); },
-  scream: (v = 0.35) => { noise(1.0, v, 1800, 6); tone(900, 1.0, 'sawtooth', v * 0.35, 1.6); },
+  scream: (v = 0.35) => { noise(1.2, v, 1800, 6, 0, SPK); tone(900, 1.2, 'sawtooth', v * 0.35, 1.6, 0, SPK); tone(1350, 1.0, 'sine', v * 0.2, 0.6, 0, SPK); },
   // heartbeat pitched high enough for phone speakers (low thump + click)
-  beat: (v = 0.6) => { const th = (d) => { tone(150, 0.16, 'sine', v, 0.4, AC.currentTime + d); tone(300, 0.06, 'triangle', v * 0.35, 0.5, AC.currentTime + d); noise(0.04, v * 0.4, 500, 1, AC.currentTime + d); }; if (AC) { th(0); th(0.2); } },
+  beat: (v = 0.6) => {
+    if (!AC) return;
+    const th = (d, k) => { const t = AC.currentTime + d;
+      tone(70, 0.22, 'sine', v * k, 0.55, t); tone(140, 0.16, 'sine', v * 0.8 * k, 0.5, t);
+      tone(280, 0.07, 'triangle', v * 0.45 * k, 0.5, t); noise(0.06, v * 0.55 * k, 420, 1.2, t); };
+    th(0, 1); th(0.19, 0.7);
+  },
+  sting: (v = 0.3) => { tone(73, 1.4, 'sawtooth', v * 0.6, 0.5, 0, SPK); tone(622, 1.2, 'sawtooth', v * 0.2, 0.7, 0, SPK); tone(659, 1.2, 'sawtooth', v * 0.2, 0.7, 0, SPK); tone(988, 1.0, 'sine', v * 0.15, 1.4, 0, SPK); noise(1.2, v * 0.5, 2600, 3, 0, SPK); },
+  // ghostly female wail: gliding sine with vibrato, drenched in reverb
+  wail: (v = 0.12) => { if (!AC) return; const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(), vib = AC.createOscillator(), vg = AC.createGain(), f0 = 520 + Math.random() * 200;
+    o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.35, t + 0.9); o.frequency.exponentialRampToValueAtTime(f0 * 0.6, t + 3);
+    vib.frequency.value = 5.5; vg.gain.value = f0 * 0.025; vib.connect(vg).connect(o.frequency);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.6); g.gain.exponentialRampToValueAtTime(0.001, t + 3.1);
+    o.connect(g).connect(SPK); o.start(t); vib.start(t); o.stop(t + 3.2); vib.stop(t + 3.2); },
+  // breathy whisper: flutter of filtered noise
+  whisper: (v = 0.08) => { if (!AC) return; const t = AC.currentTime; for (let k = 0; k < 7; k++) noise(0.09 + Math.random() * 0.08, v * (0.5 + Math.random()), 2600 + Math.random() * 1800, 5, t + k * 0.11, SPK); },
+  // far temple bell with inharmonic partials
+  bell: (v = 0.1) => { const t = AC ? AC.currentTime : 0; [[392, 1], [1037, 0.45], [1610, 0.25], [2470, 0.12]].forEach(([fr, k]) => tone(fr, 4, 'sine', v * k, 0.995, t, SPK)); },
+  // wooden creak
+  creak: (v = 0.1) => { tone(70 + Math.random() * 40, 0.9, 'sawtooth', v, 1.5, 0, SPK); noise(0.8, v * 0.5, 900, 12, 0, SPK); },
+  // ---- action effects
+  ward: (v = 0.3) => { tone(160, 0.18, 'sine', v, 0.5); noise(0.1, v * 0.6, 900, 1.5); tone(1320, 0.35, 'sine', v * 0.25, 1.5, 0, SPK); },          // shove + holy shimmer
+  chomp: (v = 0.35) => { noise(0.07, v, 2200, 1.2); tone(120, 0.14, 'square', v * 0.6, 0.45); noise(0.12, v * 0.6, 500, 1, AC ? AC.currentTime + 0.05 : 0); },
+  slash: (v = 0.35) => { noise(0.22, v, 3800, 2); tone(240, 0.25, 'sawtooth', v * 0.5, 0.35); tone(80, 0.3, 'sine', v * 0.7, 0.5); },              // ghost claw hit
+  claw: (v = 0.35) => { [0, 0.06, 0.12].forEach((d) => noise(0.08, v, 4200 - d * 8000, 3, AC ? AC.currentTime + d : 0)); tone(200, 0.2, 'sawtooth', v * 0.5, 0.4); },
+  shield: (v = 0.3) => { tone(523, 0.6, 'triangle', v * 0.5, 1.5); tone(784, 0.6, 'sine', v * 0.35, 1.5); noise(0.4, v * 0.3, 5000, 4); },
+  reveal: (v = 0.3) => { tone(1760, 1.2, 'sine', v * 0.35, 0.995, 0, SPK); tone(2640, 1.0, 'sine', v * 0.2, 0.995, 0, SPK); tone(880, 0.3, 'triangle', v * 0.3, 2); },
+  boost: (v = 0.3) => { tone(220, 0.35, 'sawtooth', v * 0.35, 3); noise(0.35, v * 0.4, 1200, 0.8); },
+  yan: (v = 0.35) => { tone(880, 0.5, 'square', v * 0.25, 0.5); tone(1320, 0.6, 'sine', v * 0.35, 0.7, 0, SPK); noise(0.5, v * 0.5, 6000, 6); tone(110, 0.6, 'sine', v * 0.6, 0.5); },
+  chest: (v = 0.35) => { tone(90, 0.5, 'sawtooth', v * 0.4, 1.6); noise(0.4, v * 0.4, 700, 8); [659, 880, 1046, 1318].forEach((f, i) => tone(f, 0.5, 'triangle', v * 0.25, 1, AC ? AC.currentTime + 0.25 + i * 0.07 : 0)); },
+  trap: (v = 0.4) => { noise(0.05, v, 3000, 2); tone(300, 0.12, 'square', v * 0.6, 0.3); tone(60, 0.4, 'sine', v * 0.6, 0.5); },
+  vanish: (v = 0.3) => { tone(900, 0.8, 'sine', v * 0.35, 0.3, 0, SPK); noise(0.8, v * 0.4, 2500, 3, 0, SPK); },
+  sealDone: (v = 0.4) => { tone(220, 2.2, 'sine', v * 0.5, 1, 0, SPK); tone(330, 2.2, 'sine', v * 0.35, 1, 0, SPK); tone(440, 2, 'triangle', v * 0.2, 1, 0, SPK); noise(0.25, v * 0.4, 4500, 2); },
+  // chanting hum while restoring a magic point; pitch climbs with progress
+  chant: (p = 0, v = 0.12) => { const f = 147 * (1 + p * 0.5); tone(f, 0.5, 'sawtooth', v * 0.5, 1, 0, SPK); tone(f * 1.5, 0.5, 'sine', v * 0.35, 1, 0, SPK); tone(f * 4, 0.08, 'sine', v * 0.4, 1); },
+  tick: (p = 0, v = 0.12) => tone(600 + p * 600, 0.06, 'square', v * 0.5),
+  boom: (v = 0.5) => { tone(55, 1.2, 'sine', v, 0.35); noise(0.5, v * 0.6, 160, 0.8); },
   yelp: () => { tone(1100, 0.16, 'square', 0.16, 0.55); tone(760, 0.22, 'triangle', 0.22, 0.6); },
   windup: (v = 0.25) => { tone(260, 0.5, 'sawtooth', v * 0.5, 3.2); noise(0.5, v * 0.6, 1400, 3); },
-  gong: () => { tone(110, 3, 'sine', 0.4, 0.98); tone(220, 2.5, 'sine', 0.18, 0.99); tone(331, 2, 'triangle', 0.08); },
+  gong: () => { tone(110, 4, 'sine', 0.4, 0.98, 0, SPK); tone(220, 3.5, 'sine', 0.18, 0.99, 0, SPK); tone(331, 3, 'triangle', 0.08, 1, 0, SPK); tone(117, 4, 'sine', 0.12, 0.98, 0, SPK); },
   heal: () => { [660, 880, 1320].forEach((f, i) => setTimeout(() => tone(f, 0.5, 'sine', 0.18), i * 90)); },
   click: () => tone(880, 0.05, 'square', 0.08),
   whoosh: (v = 0.18) => noise(0.25, v, 700, 0.8),
@@ -108,16 +150,31 @@ function setMusic(on) {
 function musicTick() {
   if (!AC || !MUS.bus || !MUS.on) return;
   const s = state(), fight = s?.phase === 'fight', calm = !s;
-  const spb = 60 / (MUS.final && !calm ? 140 : fight ? 126 : calm ? 60 : 76) / 2;
+  const spb = 60 / (MUS.final && !calm ? 156 : fight ? 138 : calm ? 66 : 96) / 2, dg = MUS.danger || 0;
+  MUS.bus.gain.setTargetAtTime(0.5 * (1 - dg * 0.35), AC.currentTime, 0.3);
   if (MUS.next < AC.currentTime - 0.5) MUS.next = AC.currentTime + 0.05;
   while (MUS.next < AC.currentTime + 0.3) {
     const t = MUS.next, i = MUS.step % 32, mel = fight ? MEL_FIGHT : MEL_HUNT, n = mel[i], out = MUS.bus;
-    if (n >= 0) { const f = SCALE[n] * (fight ? 1 : 1); tone(f, 0.32, 'triangle', 0.11, 0, t, out); tone(f * 2, 0.12, 'sine', 0.05, 0, t, out); }
+    if (n >= 0) {
+      const f = SCALE[n];
+      if (fight || calm) { tone(f, 0.32, 'triangle', 0.11, 0, t, out); tone(f * 2, 0.12, 'sine', 0.05, 0, t, out); }
+      else if (i % 2 === 0) { tone(f * 2, 0.9, 'sine', 0.07, 0.998, t, out); tone(f * 2 * 1.013, 0.9, 'sine', 0.05, 0.998, t, out); tone(f * 4.02, 0.25, 'sine', 0.02, 1, t, out); } // out-of-tune music box
+    }
     if (i % 4 === 0) noise(0.05, 0.05, 6500, 8, t, out);            // ching (closed)
     if (i % 8 === 6) noise(0.35, 0.045, 5200, 6, t, out);           // chap (open)
     if (i % 16 === 0) tone(110, 2.4, 'sawtooth', 0.035, 0, t, out); // drone
     if (fight && (i % 8 === 0 || i % 8 === 3 || i % 8 === 6)) { tone(95, 0.22, 'sine', 0.22, 0.5, t, out); noise(0.06, 0.06, 200, 1, t, out); } // thon drum
+    if (!calm) {
+      const BASS = [110, 0, 110, 0, 131, 0, 110, 147, 110, 0, 110, 0, 165, 147, 131, 98];
+      const b = BASS[i % 16]; if (b) tone(b / 2, spb * 1.6, 'sawtooth', fight ? 0.1 : 0.08, 0.98, t, out);          // driving bass
+      if (i % 8 === 0 || (fight ? i % 8 === 4 : i % 16 === 6)) tone(62, 0.3, 'sine', fight ? 0.45 : 0.36, 0.45, t, out); // kick
+      if (i % 8 === 4) noise(0.12, fight ? 0.12 : 0.07, 1800, 0.9, t, out);                                            // snare
+      if (i >= 28) { tone(140 - (i - 28) * 12, 0.18, 'sine', 0.2, 0.6, t, out); noise(0.05, 0.05, 400, 1, t, out); } // taiko roll into the next bar
+      if (dg > 0.15 && i % 2 === 0) { tone(440, spb * 2.2, 'sawtooth', 0.025 + dg * 0.05, 1, t, out); tone(466, spb * 2.2, 'sawtooth', 0.02 + dg * 0.045, 1, t, out); } // dissonant tension strings
+      if (MUS.final && i % 2 === 1) noise(0.03, 0.05, 7000, 6, t, out);                                               // fast ticking hats
+    }
     if (!fight && !calm && i % 16 === 8) tone(98, 0.5, 'sine', 0.12, 0.6, t, out);
+    if (!calm && i % 8 === 0 && Math.random() < 0.05 + dg * 0.25) { const r = Math.random(); (dg > 0.35 && r < 0.5 ? SFX.whisper : r < 0.3 ? SFX.wail : r < 0.6 ? SFX.bell : r < 0.8 ? SFX.creak : SFX.whisper)(); }
     MUS.next += spb; MUS.step++;
   }
 }
@@ -307,7 +364,7 @@ function handleEvent(e) {
   switch (e.k) {
     case 'ring': ring(e.x, e.z, e.c, e.s, e.d, e.y); break;
     case 'burst': burst(e.x, e.z, e.c, e.n, e.y, e.sp); break;
-    case 'sfx': { const v = near(e.x, e.z); if (v > 0.05 && SFX[e.n]) { if (['bark', 'bite', 'ghostHit', 'chime', 'scream', 'whoosh', 'windup'].includes(e.n)) SFX[e.n](Math.max(0.08, v * 0.35)); else SFX[e.n](); } break; }
+    case 'sfx': { const v = near(e.x, e.z); if (v > 0.05 && SFX[e.n]) { if (['big', 'gong'].includes(e.n)) SFX[e.n](); else SFX[e.n](Math.max(0.1, v * 0.4)); } break; }
     case 'feed': if (e.to == null || e.to === mi) feed(fmt(e.t)); break;
     case 'banner': banner(e.t, e.d); break;
     case 'ping': if (!amGhost()) { addPing(e.x, e.z, e.t); const who = nameOf(e.d); if (e.t === 'mark') feed(`${who} ปักหมุด`); SFX.click(); } break;
@@ -324,7 +381,7 @@ function handleEvent(e) {
     case 'heal': { const d = state().dogs[e.d]; if (d) { floatText(d.x, 1.9, d.z, '+1 พลัง', '#8dffb0', e.d === mi); burst(d.x, d.z, 0x8dffb0, 26, 0.6, 2.2); const v = R.dogs[e.d]; v.auraT = 1.2; } if (e.d === mi) SFX.heal(); break; }
     case 'float': if (e.to == null || e.to === mi || (e.to === -1 && amGhost())) floatText(e.x, e.y, e.z, e.t, e.c); break;
     case 'slow': if (e.d === mi) feed('ผีกรีดร้อง! ความเร็วลดลง 3 วิ'); break;
-    case 'sealOpen': R.seals[e.s].setOpen(); break;
+    case 'sealOpen': R.seals[e.s].setOpen(); SFX.boom(0.45); break;
     case 'found': if (!amGhost() && e.d === myDog()?.idx) { banner(`พบจุดอาคม ${s0().seals.filter(sealKnown).length}/3`, 1.6); SFX.chime(0.15); } break;
     case 'loot': if (e.d === mi) showLoot(e); break;
     case 'end': showResult(); break;
@@ -394,6 +451,9 @@ function updateHud(dt) {
       if (t.kind === 'chest') { label = 'เปิดกล่อง'; prog = me.chestProg; }
       $('ctxT').textContent = label + (input.hold ? '' : ' (กดค้าง)'); ctx.querySelector('.pg').style.width = (prog * 100) + '%';
     } else ctx.style.display = 'none';
+    // working sounds: a chant at magic points, ticks for chests, reviving and self-revive
+    const working = (t && input.hold && me.chan) || (me.state === 'down' && input.selfRev);
+    if (working) { R.chanT = (R.chanT || 0) - (dt || 0.016); if (R.chanT <= 0) { if (t?.kind === 'seal' && me.state === 'alive') { SFX.chant(t.obj.progress); R.chanT = 0.5; } else { SFX.tick(t?.kind === 'chest' ? me.chestProg : t?.kind === 'revive' ? t.obj.revProg : me.revProg || 0); R.chanT = 0.28; } } } else R.chanT = 0;
     const dn = $('down');
     if (me.state === 'down') {
       dn.style.display = 'block'; dn.querySelector('b').textContent = 'คุณล้ม!';
@@ -582,10 +642,12 @@ function step(dt) {
   $('prep').style.display = 'none'; $('storyCd').textContent = s.phase === 'prep' ? `เริ่มใน ${Math.ceil(s.prepT)}` : '';
   $('story').style.display = s.phase === 'prep' ? 'block' : 'none';
   if (R.prevPhase !== s.phase) {
+    if (R.prevPhase === 'prep' && s.phase !== 'fight') { SFX.sting(0.35); SFX.boom(0.4); }
     if (s.phase === 'fight') {
       for (const x of R.seals) x.setOpen();
       s.dogs.forEach((d, i) => { if (d.state !== 'out') { R.dogs[i].model.setTint(0.22); burst(d.x, d.z, 0xffd27a, 30, 0.8, 3); } });
       if (!amGhost()) feed('อาคมเข้าสู่ตัวหมาวัด! ปุ่ม "ไล่ผี" กลายเป็น "กัด!" แล้ว');
+      SFX.boom(0.6); SFX.gong();
     }
     R.prevPhase = s.phase;
   }
@@ -653,16 +715,19 @@ function step(dt) {
   updateCamera(dt);
   // danger cue for dogs
   const me = myDog();
+  MUS.danger = 0;
   if (me && !amGhost()) {
-    const gd = g.dead ? 99 : dist(me, g), danger = me.state === 'alive' && s.phase !== 'prep' ? Math.max(0, 1 - gd / 12) : 0;
+    const gd = g.dead ? 99 : dist(me, g), danger = me.state === 'alive' && s.phase !== 'prep' ? Math.max(0, 1 - gd / 16) : 0;
+    MUS.danger = danger;
+    if (danger > 0.6 && !R.scared) { R.scared = true; SFX.sting(0.28); } else if (danger < 0.2) R.scared = false;  // jump-scare sting when the ghost closes in
     const low = me.state === 'alive' && me.hp === 1;
     $('vig').style.opacity = Math.max(danger * 0.75, low ? 0.35 + Math.sin(performance.now() / 200) * 0.15 : 0).toFixed(2);
     $('lowhp').style.display = low && s.phase !== 'prep' ? 'block' : 'none';
     $('hideTag').style.display = me.hidden ? 'block' : 'none';
     $('heart').style.opacity = danger > 0.1 ? Math.min(1, danger * 1.6).toFixed(2) : 0;
     R.beatT -= dt;
-    if (danger > 0.1 && R.beatT <= 0) {
-      SFX.beat(0.35 + danger * 0.5); R.beatT = 1.1 - danger * 0.65;
+    if (danger > 0.05 && R.beatT <= 0) {
+      SFX.beat(0.5 + danger * 0.6); R.beatT = 1.05 - danger * 0.65;
       const h = $('heart'); h.classList.add('b'); setTimeout(() => h.classList.remove('b'), 150);
       if (danger > 0.6) { try { navigator.vibrate?.(30); } catch (err) {} }
     }
