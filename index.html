@@ -70,7 +70,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 </style>
 <section id="menu" class="screen on">
   <h1>หมอผีสี่ขา</h1>
-  <p>Prototype v2 · หมา 4 ตัว ปะทะ ผี 1 ตน · เปิดผนึกครบ 3 จุด แล้วปราบผี</p>
+  <p>พลังอาคมคุ้มครองวัดเสื่อมลง วิญญาณร้ายออกอาละวาด… หมาวัด 4 ตัวต้องร่วมกันฟื้นพลังอาคม 3 จุด แล้วปราบผี</p>
   <div class="row">
     <button class="btn primary" id="bPlay">เล่นกับ Bot</button>
     <button class="btn primary" id="bOnline">ออนไลน์ 5 คน</button>
@@ -84,7 +84,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 <section id="howto" class="screen">
   <div class="row" style="justify-content:space-between"><h2>คู่มือ</h2><button class="btn" id="bHowBack">ปิด</button></div>
-  <div class="seg row" id="manTabs"><button data-t="rules" class="sel">กติกา</button><button data-t="ctrl">ปุ่มควบคุม</button><button data-t="chars">ตัวละคร</button><button data-t="items">ไอเทม</button></div>
+  <div class="seg row" id="manTabs"><button data-t="story" class="sel">เรื่องราว</button><button data-t="rules">กติกา</button><button data-t="ctrl">ปุ่มควบคุม</button><button data-t="chars">ตัวละคร</button><button data-t="items">ไอเทม</button></div>
   <div id="manBody"></div>
 </section>
 
@@ -217,13 +217,17 @@ button{font:inherit;color:inherit;cursor:pointer}
 @keyframes shk{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
 #me .lbl{font-size:12px;color:var(--muted)}
 #lowhp{position:absolute;left:50%;top:62%;transform:translateX(-50%);color:#ff9aa4;font-weight:700;font-size:18px;text-shadow:0 2px 8px #000;display:none}
+#story{position:absolute;left:50%;top:92px;transform:translateX(-50%);padding:8px 16px;text-align:center;font-size:15px;display:none;max-width:80vw}
+.act.ward{border-color:#9fe6ff;background:rgba(30,50,80,.85)}
+.act.empower{border-color:#ffd27a;background:rgba(150,90,20,.9);color:#fff4d6;animation:emp 1.2s infinite}
+@keyframes emp{50%{box-shadow:0 0 18px 4px rgba(255,210,122,.75)}}
 #heart{position:absolute;left:calc(50% + 130px);top:14px;font-size:26px;color:#ff5a6a;opacity:0;transition:opacity .2s;text-shadow:0 0 12px #ff2a40}
 #heart.b{transform:scale(1.3)}
 </style>
 <section id="hud" class="screen">
   <div class="panel" id="me"><b id="meName">-</b> <span class="small" id="meRole"></span><div class="hp" id="meHp"></div></div>
   <div class="panel" id="team"></div>
-  <div class="panel" id="top"><div id="timer">8:00</div><div id="seals">เปิดผนึก 0 / 3</div><div id="gbar"><i></i></div></div>
+  <div class="panel" id="top"><div id="timer">8:00</div><div id="seals">ฟื้นพลังอาคม 0 / 3</div><div id="gbar"><i></i></div></div>
   <div class="panel" id="mini"><canvas id="miniC" width="300" height="210" aria-label="แผนที่ย่อ"></canvas></div>
   <button id="pauseB" aria-label="หยุดเกม">II</button>
   <div id="feed"></div>
@@ -238,10 +242,11 @@ button{font:inherit;color:inherit;cursor:pointer}
   <button class="act" id="bItem"><i class="cd"></i><span id="itemName">ไอเทม</span></button>
   <button class="act" id="bChat"><span>แชท</span></button>
   <div id="chatMenu"></div>
-  <button id="ctx"><i class="pg"></i><span id="ctxT">เปิดผนึก</span></button>
+  <button id="ctx"><i class="pg"></i><span id="ctxT">ฟื้นพลังอาคม</span></button>
   <div class="panel" id="down"><b>คุณล้ม!</b><div id="downT" class="small"></div><button class="btn" id="bSelfRev" style="display:none;margin-top:6px">ฟื้นตัวเอง (กดค้าง)</button></div>
   <div class="panel" id="loot"><div id="lootT"></div><div class="row" style="justify-content:center;margin-top:10px"><button class="btn" id="lootKeep">เก็บของเดิม</button><button class="btn primary" id="lootSwap">สลับ</button></div></div>
   <div id="prep"></div>
+  <div id="story" class="panel">อาคมคุ้มครองวัดทั้ง 3 จุดเสื่อมลง วิญญาณร้ายออกอาละวาด<br>ฟื้นพลังอาคมให้ครบ แล้วอาคมจะทำให้หมาวัดปราบผีได้</div>
   <div id="lowhp">พลังเหลือ 1! ใช้น้ำมนต์ หรือให้พยาบาลรักษา</div>
   <div id="heart" aria-hidden="true">&#10084;</div>
   <div class="panel" id="tut"><div class="k" id="tutK"></div><p id="tutT"></p><div class="row" id="tutBtns"></div></div>

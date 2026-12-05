@@ -206,7 +206,7 @@ export function makeDog(c) {
     tail.rotation.x = S.tailX; tail.rotation.y = S.tailY;
   }
 
-  return { root, update, play, setTint(v) { for (const m of [coat, coat2, dark]) m.emissive.setRGB(v, v * 0.2, v * 0.2); } };
+  return { root, update, play, setTint(v) { for (const m of [coat, coat2, dark]) m.emissive.setRGB(v, v * 0.7, v * 0.15); } };
 }
 
 // ---------------------------------------------------------------- GHOST

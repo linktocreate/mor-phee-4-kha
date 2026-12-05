@@ -351,6 +351,8 @@ const cdStyle = (id, v, max) => { $(id).querySelector('.cd').style.transform = `
 let hudT = 0;
 function updateHud(dt) {
   const s = state(), g = amGhost(), me = myDog();
+  const atkLbl = g ? 'โจมตี' : s.phase === 'fight' ? 'กัด!' : 'ไล่ผี';
+  const ab = $('bAtk'); if (ab.dataset.l !== atkLbl) { ab.dataset.l = atkLbl; ab.querySelector('span').textContent = atkLbl; ab.classList.toggle('empower', atkLbl === 'กัด!'); ab.classList.toggle('ward', atkLbl === 'ไล่ผี'); }
   if (g) {
     cdStyle('bAtk', s.ghost.cd.atk, CFG.G_ATK_CD); cdStyle('bSkill', s.ghost.cd.dash, CFG.DASH_CD); cdStyle('bBark', s.ghost.cd.scream, CFG.SCREAM_CD);
     $('ctx').style.display = 'none'; $('down').style.display = 'none';
@@ -359,7 +361,7 @@ function updateHud(dt) {
     const t = ctxTargetFor(me, s.dogs, s.seals, s.chests), ctx = $('ctx');
     if (t) {
       ctx.style.display = 'block'; let label = '', prog = 0;
-      if (t.kind === 'seal') { label = `เปิดผนึก ${Math.round(t.obj.progress * 100)}%${t.obj.n > 1 ? ` · ช่วยกัน ×${t.obj.n}` : ''}`; prog = t.obj.progress; }
+      if (t.kind === 'seal') { label = `ฟื้นพลังอาคม ${Math.round(t.obj.progress * 100)}%${t.obj.n > 1 ? ` · ช่วยกัน ×${t.obj.n}` : ''}`; prog = t.obj.progress; }
       if (t.kind === 'revive') { label = `ช่วย ${t.obj.id === ME ? 'คุณ' : t.obj.name}`; prog = t.obj.revProg; }
       if (t.kind === 'chest') { label = 'เปิดกล่อง'; prog = me.chestProg; }
       $('ctxT').textContent = label + (input.hold ? '' : ' (กดค้าง)'); ctx.querySelector('.pg').style.width = (prog * 100) + '%';
@@ -374,10 +376,10 @@ function updateHud(dt) {
   $('team').style.display = TUT.on ? 'none' : 'block';
   $('timer').classList.toggle('warn', s.time <= 60);
   const n = s.seals.filter((x) => x.open).length;
-  $('seals').textContent = s.phase === 'fight' ? (g ? 'เกราะแตก! เอาตัวรอดจนหมดเวลา' : 'สู้กลับ! ปราบผีให้ได้') : `เปิดผนึก ${n} / 3`;
+  $('seals').textContent = s.phase === 'fight' ? (g ? 'อาคมกลับคืน! เอาตัวรอดจนหมดเวลา' : 'สู้กลับ! ปราบผีให้ได้') : `ฟื้นพลังอาคม ${n} / 3`;
   $('gbar').style.display = s.phase === 'fight' || g ? 'block' : 'none';
   $('gbar').firstChild.style.width = (s.ghost.hp / CFG.GHOST_HP * 100) + '%';
-  if (g) $('meHp').innerHTML = `<span class="small">พลัง ${Math.ceil(s.ghost.hp)} / ${CFG.GHOST_HP}${s.phase === 'fight' ? '' : ' · มีเกราะ'}</span>`;
+  if (g) $('meHp').innerHTML = `<span class="small">พลัง ${Math.ceil(s.ghost.hp)} / ${CFG.GHOST_HP}${s.phase === 'fight' ? '' : ' · หมายังทำร้ายไม่ได้'}</span>`;
   else $('meHp').innerHTML = '<span class="lbl">พลังชีวิต</span>' + Array.from({ length: me.maxHp }, (_, i) => `<i class="${i < me.hp ? '' : 'off'}"></i>`).join('');
   const it = g ? null : me.item; $('itemName').textContent = it ? ITEMS[it] : 'ว่าง'; $('bItem').style.opacity = it ? 1 : 0.5;
   $('team').innerHTML = '';
@@ -531,8 +533,13 @@ function step(dt) {
   for (const u of world.updaters) u(performance.now() / 1000, dt);
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('on'); }
   $('prep').style.display = s.phase === 'prep' ? 'block' : 'none'; $('prep').textContent = Math.ceil(s.prepT);
+  $('story').style.display = s.phase === 'prep' ? 'block' : 'none';
   if (R.prevPhase !== s.phase) {
-    if (s.phase === 'fight') for (const x of R.seals) x.setOpen();
+    if (s.phase === 'fight') {
+      for (const x of R.seals) x.setOpen();
+      s.dogs.forEach((d, i) => { if (d.state !== 'out') { R.dogs[i].model.setTint(0.22); burst(d.x, d.z, 0xffd27a, 30, 0.8, 3); } });
+      if (!amGhost()) feed('อาคมเข้าสู่ตัวหมาวัด! ปุ่ม "ไล่ผี" กลายเป็น "กัด!" แล้ว');
+    }
     R.prevPhase = s.phase;
   }
   s.seals.forEach((x, i) => { const v = R.seals[i]; v.progress = x.progress; v.occupant = x.occ != null; if (x.open && !v.open) { v.open = true; v.setOpen(); } v.setProgress(x.progress); v.update(performance.now() / 1000, dt); });
@@ -634,7 +641,7 @@ function startSolo() {
   if (SES.side === 'ghost') SIM.ghost.name = 'คุณ';
   buildMatch(SIM.setup());
   enterHud();
-  if (!AUTO) feed(SES.side === 'ghost' ? 'คุณคือผี: ขวางไม่ให้หมาเปิดผนึก แล้วเอาตัวรอดจนหมดเวลา' : `ไอเทมเริ่มต้นของคุณ: ${ITEMS[myDog().item]}`);
+  if (!AUTO) feed(SES.side === 'ghost' ? 'คุณคือผี: ขวางไม่ให้หมาฟื้นพลังอาคม แล้วเอาตัวรอดจนหมดเวลา' : `ไอเทมเริ่มต้นของคุณ: ${ITEMS[myDog().item]}`);
 }
 function startHostMatch() {
   SES.mode = 'host'; initRenderer();
@@ -671,10 +678,10 @@ function showResult() {
   $('resS').textContent = (win ? 'คุณชนะ · ' : 'คุณแพ้ · ') + (r.dogsWin ? `ใช้เวลา ${(r.used / 60) | 0}:${String(Math.round(r.used % 60)).padStart(2, '0')} นาที` : r.why);
   const box = $('stats'); box.innerHTML = '';
   const add = (k, v) => { const d = document.createElement('div'); d.className = 'panel'; d.append(Object.assign(document.createElement('b'), { textContent: v }), k); box.append(d); };
-  if (g) { add('ตีโดนหมา', r.ghost.hits); add('ทำให้หมาล้ม', r.ghost.downs); add('พลังที่เหลือ', Math.round(r.ghostHp)); add('ผนึกที่ถูกเปิด', `${r.seals} / 3`); }
+  if (g) { add('ตีโดนหมา', r.ghost.hits); add('ทำให้หมาล้ม', r.ghost.downs); add('พลังที่เหลือ', Math.round(r.ghostHp)); add('จุดอาคมที่ถูกฟื้น', `${r.seals} / 3`); }
   else {
     const me = r.dogs[myDog().idx];
-    add('ผนึกที่ช่วยเปิด', `${me.seal.toFixed(1)} จุด`); add('ช่วยเพื่อน', me.revives); add('ดาเมจใส่ผี', Math.round(me.dmg)); add('เวลาล่อผี', `${Math.round(me.lure)} วิ`);
+    add('จุดอาคมที่ช่วยฟื้น', `${me.seal.toFixed(1)} จุด`); add('ช่วยเพื่อน', me.revives); add('ดาเมจใส่ผี', Math.round(me.dmg)); add('เวลาล่อผี', `${Math.round(me.lure)} วิ`);
   }
   window.__result = { ...r, mode: SES.mode };
   const canAgain = SES.mode !== 'client';
@@ -761,17 +768,17 @@ function pkDetails(el, idx) {
     bars([['พลัง', 1, String(CFG.GHOST_HP)], ['ความเร็ว', 1.1 / 1.15, '110%'], ['ระยะตี', 0.8, `${CFG.G_RANGE} ม.`]]);
     sk('โจมตี:', 'ชูมือ 0.45 วิ แล้วตีทุกตัวด้านหน้า (หมาเห็นพัดแดงเตือน)');
     sk(`พุ่ง (${CFG.DASH_CD} วิ):`, 'พุ่งไปข้างหน้าเร็ว ชนหมาตัวแรกที่เจอ');
-    sk(`กรีดร้อง (${CFG.SCREAM_CD} วิ):`, 'หมาในระยะ 9 ม. ช้าลง 30% 3 วิ และหลุดจากผนึก');
-    sk('เกราะ:', 'ไม่เสียพลังจนกว่าหมาจะเปิดผนึกครบ 3 จุด');
-    h('div', 'tip', 'ชนะเมื่อหมดเวลา หรือไม่เหลือหมาที่เล่นต่อได้ · ไปเฝ้าผนึกที่ใกล้เสร็จ และกรีดร้องตอนหมารวมกลุ่ม');
+    sk(`กรีดร้อง (${CFG.SCREAM_CD} วิ):`, 'หมาในระยะ 9 ม. ช้าลง 30% 3 วิ และหลุดจากจุดอาคม');
+    sk('ร่างวิญญาณ:', 'หมาทำร้ายไม่ได้ จนกว่าจะฟื้นพลังอาคมครบ 3 จุด');
+    h('div', 'tip', 'ชนะเมื่อหมดเวลา หรือไม่เหลือหมาที่เล่นต่อได้ · ไปเฝ้าจุดอาคมที่ใกล้เสร็จ และกรีดร้องตอนหมารวมกลุ่ม');
     return;
   }
   const r = ROLES[idx];
   h('h3', '', r.name); h('div', 'br', r.breed);
-  bars([['พลังชีวิต', r.hp / 4, `${r.hp} ขีด`], ['ความเร็ว', (r.id === 'runner' ? 1.15 : 1) / 1.15, r.id === 'runner' ? '115%' : '100%'], ['เปิดผนึก', (r.id === 'mystic' ? 1.25 : 1) / 1.25, r.id === 'mystic' ? '125%' : '100%']]);
+  bars([['พลังชีวิต', r.hp / 4, `${r.hp} ขีด`], ['ความเร็ว', (r.id === 'runner' ? 1.15 : 1) / 1.15, r.id === 'runner' ? '115%' : '100%'], ['ฟื้นพลังอาคม', (r.id === 'mystic' ? 1.25 : 1) / 1.25, r.id === 'mystic' ? '125%' : '100%']]);
   sk('ติดตัว:', r.passive);
   sk(`สกิล "${r.skill}" (${r.cd} วิ):`, r.active);
-  sk('ทุกตัวทำได้:', 'โจมตี · เห่า · หลบ · เปิดผนึก · ช่วยเพื่อน · ใช้ไอเทม');
+  sk('ทุกตัวทำได้:', 'ไล่ผี/กัด · เห่า · หลบ · ฟื้นพลังอาคม · ช่วยเพื่อน · ใช้ไอเทม');
   h('div', 'tip', ROLE_TIPS[r.id]);
 }
 // mount a picker in a container. opts: { selected, taken:Set, ghostTaken, onPick(idx) }
@@ -810,7 +817,7 @@ segs('#dSeg', (d) => { SES.diff = +d.d; });
 segs('#lDiff', (d) => { SES.diff = +d.d; if (SES.room && SES.meta?.host === ME) SES.room.setMeta({ diff: SES.diff }); });
 const fullscreen = () => { try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch (e) {} };
 $('bPlay').onclick = () => { audioInit(); SFX.click(); fullscreen(); buildCards(); show('select'); };
-$('bHow').onclick = () => { manual('rules'); for (const x of document.querySelectorAll('#manTabs button')) x.classList.toggle('sel', x.dataset.t === 'rules'); show('howto'); };
+$('bHow').onclick = () => { manual('story'); for (const x of document.querySelectorAll('#manTabs button')) x.classList.toggle('sel', x.dataset.t === 'story'); show('howto'); };
 $('bHowBack').onclick = () => show('menu');
 $('bSelBack').onclick = () => show('menu');
 $('bStart').onclick = () => { audioInit(); startSolo(); };
@@ -923,12 +930,12 @@ async function leaveRoom() {
 
 // ---------------------------------------------------------------- manual
 const ROLE_TIPS = {
-  soldier: 'เหมาะกับคนชอบยืนหน้า: เปิดเกราะแล้วล่อผีให้เพื่อนเปิดผนึก',
+  soldier: 'เหมาะกับคนชอบยืนหน้า: เปิดเกราะแล้วล่อผีให้เพื่อนฟื้นพลังอาคม',
   nurse: 'อยู่หลังทีม คอยรักษาเพื่อนที่พลังเหลือน้อย และฟื้นตัวเองได้ 1 ครั้ง',
-  fighter: 'ตัวทำดาเมจหลักช่วงสู้กลับ เก็บสกิลกรงเล็บไว้ใช้ตอนเกราะผีแตก',
+  fighter: 'ตัวทำดาเมจหลักช่วงสู้กลับ เก็บสกิลกรงเล็บไว้ใช้ตอนพลังอาคมกลับคืน',
   detective: 'ดูแผนที่ย่อ เห็นเพื่อนทุกตัว และเผยตำแหน่งผีให้ทีมก่อนผีบุก',
-  runner: 'วิ่งเร็วที่สุด เหมาะกับการล่อผีให้วิ่งตามออกห่างจากผนึก',
-  mystic: 'เปิดผนึกเร็วที่สุด ใช้ยันต์หยุดผีตอนเพื่อนกำลังถูกไล่',
+  runner: 'วิ่งเร็วที่สุด เหมาะกับการล่อผีให้วิ่งตามออกห่างจากจุดอาคม',
+  mystic: 'ฟื้นพลังอาคมเร็วที่สุด ใช้ยันต์หยุดผีตอนเพื่อนกำลังถูกไล่',
 };
 function manual(tab) {
   const body = $('manBody'); body.innerHTML = '';
@@ -939,25 +946,29 @@ function manual(tab) {
     for (const l of lines) d.append(Object.assign(document.createElement('div'), { textContent: l }));
     body.append(d);
   };
-  if (tab === 'rules') {
-    card('เป้าหมาย', ['หมา 4 ตัว ปะทะ ผี 1 ตน รอบละไม่เกิน 10 นาที', 'หมาชนะ: เปิดผนึกครบ 3 จุด แล้วปราบผีให้พลังหมด', 'ผีชนะ: หมดเวลา หรือไม่เหลือหมาที่เล่นต่อได้']);
-    card('ช่วงที่ 1 · The Hunt', ['เดินไปที่ผนึก (ลำแสงม่วง) แล้วกดค้างจนครบ 100%', 'ช่วยกันกดหลายตัวที่ผนึกเดียวกัน = เร็วขึ้นตามจำนวน', 'ผีมีเกราะ: ตีผีได้แค่ "ผลักถอย" และ "ขัดจังหวะการตี" พลังผียังไม่ลด']);
-    card('ช่วงที่ 2 · Fight Back', ['ผนึกครบ 3 จุด เกราะผีแตก ผีหยุดนิ่ง 1.5 วิ', 'ทุกตัวรุมโจมตี จะเห็นตัวเลขดาเมจเด้งเหนือหัวผี', 'แถบพลังผีอยู่บนกลางจอ และเหนือหัวผี']);
+  if (tab === 'story') {
+    card('ตำนานหมอผีสี่ขา', ['วัดร้างแห่งนี้มีจุดพลังอาคมคุ้มครองอยู่ 3 จุด คอยกันวิญญาณร้ายไม่ให้ทำอันตราย', 'วันหนึ่งพลังอาคมเสื่อมลง วิญญาณร้ายจึงออกอาละวาด เขี้ยวของหมาธรรมดาทำร้ายวิญญาณไม่ได้ ทำได้แค่ไล่ให้ถอย', 'เหล่าหมาวัดต้องร่วมมือกันฟื้นพลังอาคมทั้ง 3 จุด เมื่ออาคมกลับคืน พลังจะเข้าสู่ตัวหมาวัด ทำให้กัดและปราบวิญญาณร้ายได้']);
+    card('ที่มาของเรื่อง', ['ได้รับแรงบันดาลใจจากคติความเชื่อพื้นบ้านของไทยเกี่ยวกับผี วิญญาณ คาถาอาคม และเครื่องรางของขลัง ซึ่งปรากฏในวัฒนธรรมและวรรณคดีไทย โดยเฉพาะความเชื่อเรื่องการใช้ยันต์และคาถาป้องกันหรือขับไล่สิ่งชั่วร้าย']);
+    card('หมายเหตุ', ['เนื้อเรื่องและกลไกการฟื้นพลังอาคมสร้างขึ้นเพื่อเกม ไม่ได้จำลองพิธีกรรมทางพระพุทธศาสนาหรือไสยศาสตร์ที่มีอยู่จริง']);
+  } else if (tab === 'rules') {
+    card('เป้าหมาย', ['หมา 4 ตัว ปะทะ ผี 1 ตน รอบละไม่เกิน 10 นาที', 'หมาชนะ: ฟื้นพลังอาคมครบ 3 จุด แล้วปราบผีให้พลังหมด', 'ผีชนะ: หมดเวลา หรือไม่เหลือหมาที่เล่นต่อได้']);
+    card('ช่วงที่ 1 · ฟื้นพลังอาคม', ['เดินไปที่จุดอาคม (ลำแสงม่วง) แล้วกดค้างจนครบ 100%', 'ช่วยกันกดหลายตัวที่จุดเดียวกัน = เร็วขึ้นตามจำนวน', 'อาคมยังเสื่อม: ปุ่ม "ไล่ผี" ทำได้แค่ดันผีถอยและขัดจังหวะการตี พลังผียังไม่ลด']);
+    card('ช่วงที่ 2 · ปราบวิญญาณร้าย', ['ฟื้นพลังอาคมครบ 3 จุด อาคมเข้าสู่ตัวหมาวัด (ตัวเรืองทอง) ผีหยุดนิ่ง 1.5 วิ', 'ปุ่มเปลี่ยนจาก "ไล่ผี" เป็น "กัด!" ทุกตัวรุมกัดจนพลังผีหมด จะเห็นตัวเลขดาเมจเด้งเหนือหัวผี', 'แถบพลังผีอยู่บนกลางจอ และเหนือหัวผี']);
     card('พลังชีวิต · ล้ม · ชุบ', ['พลังชีวิตคือกล่องแดงซ้ายบน และแถบเหนือหัวหมา', 'โดนตี 1 ครั้ง = พลังลด 1 (ทหารมี 4 ขีด ตัวอื่น 3 ขีด)', 'พลังหมดครั้งแรก = ล้ม รอเพื่อนกดค้างช่วย 5 วิ ภายใน 30 วิ', 'ล้มครั้งที่สอง = ออกจากรอบ ดูเพื่อนเล่นต่อ']);
     card('สัญญาณอันตราย', ['ขอบจอแดง + เสียงหัวใจ + หัวใจเต้นบนจอ = ผีอยู่ใกล้', 'วงสีแดงใต้ผี = ผีกำลังจะตี ให้กด "หลบ" หรือ "เห่า"', 'ขอบจอแดงกะพริบตลอด = พลังเหลือ 1']);
   } else if (tab === 'ctrl') {
     card('เดิน / วิ่ง', ['ลากนิ้วครึ่งจอซ้าย = จอยเดิน', 'ดันจอยเบา ๆ = เดิน · ดันสุด = วิ่ง']);
     card('กล้อง', ['ลากนิ้วครึ่งจอขวา = หมุนกล้องรอบตัว', 'แตะแผนที่ย่อมุมขวาบน = ขยาย']);
-    card('โจมตี', [`ตีระยะใกล้ คูลดาวน์ ${CFG.ATK_CD} วิ`, 'ช่วงแรกตี = ผลักผี + ขัดจังหวะ · ช่วงสู้กลับ = ลดพลังผี 5']);
+    card('ไล่ผี → กัด!', [`ปุ่มเดียวกัน คูลดาวน์ ${CFG.ATK_CD} วิ`, 'ช่วงอาคมเสื่อม = "ไล่ผี" ดันผีถอยและขัดจังหวะการตี', 'อาคมครบ 3 จุด = "กัด!" ลดพลังผีครั้งละ 5 (นักสู้ 7.5)']);
     card('เห่า', [`ผีในระยะ 6 ม. ชะงัก 0.5 วิ คูลดาวน์ ${CFG.BARK_CD} วิ`, 'ผีที่เพิ่งโดนหยุดจะต้านทานต่ออีก 5 วิ']);
     card('หลบ', [`พุ่งไปทางที่ดันจอย ไม่โดนตีชั่วขณะ คูลดาวน์ ${CFG.DODGE_CD} วิ`]);
-    card('ปุ่มกลางจอ (กดค้าง)', ['เปิดผนึก · เปิดกล่อง (3 วิ) · ช่วยเพื่อนที่ล้ม (5 วิ)', 'ปล่อยนิ้วหรือเดิน = หยุด ความคืบหน้าผนึกไม่หาย']);
+    card('ปุ่มกลางจอ (กดค้าง)', ['ฟื้นพลังอาคม · เปิดกล่อง (3 วิ) · ช่วยเพื่อนที่ล้ม (5 วิ)', 'ปล่อยนิ้วหรือเดิน = หยุด ความคืบหน้าจุดอาคมไม่หาย']);
     card('สกิล · ไอเทม · แชท', ['สกิล: แตกต่างตามสายพันธุ์ (ดูแท็บตัวละคร)', 'ไอเทม: ถือได้ 1 ชิ้น ใช้ครั้งเดียว', 'แชท: ข้อความด่วนถึงทีม "มาช่วยหน่อย!" เรียก Bot มาหาได้']);
   } else if (tab === 'chars') {
     ROLES.forEach((r) => card(`${r.name} · ${r.breed}`, [`ติดตัว: ${r.passive}`, `สกิล "${r.skill}": ${r.active} (คูลดาวน์ ${r.cd} วิ)`, ROLE_TIPS[r.id]],
-      [`พลังชีวิต ${r.hp}`, `ความเร็ว ${r.id === 'runner' ? '115%' : '100%'}`, r.id === 'mystic' ? 'เปิดผนึก 125%' : 'เปิดผนึก 100%']));
-    card('ผีตายโหง (ฝ่ายผี)', ['โจมตี: ชูมือ 0.45 วิ แล้วตีทุกตัวด้านหน้า (มีวงแดงเตือน)', `พุ่ง: พุ่งโจมตีไปข้างหน้า (คูลดาวน์ ${CFG.DASH_CD} วิ)`, `กรีดร้อง: หมาในระยะ 9 ม. ช้าลง 30% 3 วิ และหลุดจากผนึก (คูลดาวน์ ${CFG.SCREAM_CD} วิ)`],
-      [`พลัง ${CFG.GHOST_HP}`, 'ความเร็ว 110%', 'มีเกราะจนผนึกครบ']);
+      [`พลังชีวิต ${r.hp}`, `ความเร็ว ${r.id === 'runner' ? '115%' : '100%'}`, r.id === 'mystic' ? 'ฟื้นพลังอาคม 125%' : 'ฟื้นพลังอาคม 100%']));
+    card('ผีตายโหง (ฝ่ายผี)', ['โจมตี: ชูมือ 0.45 วิ แล้วตีทุกตัวด้านหน้า (มีวงแดงเตือน)', `พุ่ง: พุ่งโจมตีไปข้างหน้า (คูลดาวน์ ${CFG.DASH_CD} วิ)`, `กรีดร้อง: หมาในระยะ 9 ม. ช้าลง 30% 3 วิ และหลุดจากจุดอาคม (คูลดาวน์ ${CFG.SCREAM_CD} วิ)`],
+      [`พลัง ${CFG.GHOST_HP}`, 'ความเร็ว 110%', 'ทำร้ายไม่ได้จนอาคมครบ']);
   } else {
     for (const k of Object.keys(ITEMS)) card(ITEMS[k], [ITEM_DESC[k], k === 'yan' ? 'ต้องอยู่ห่างผีไม่เกิน 8 ม.' : k === 'bell' ? 'ทั้งทีมเห็นผีบนแผนที่และมีป้าย "ผี" ลอยเหนือหัว' : k === 'charm' ? 'เห็นเป็นฟองสีทองรอบตัว' : 'ใช้ได้เมื่อพลังไม่เต็ม']);
     card('กล่องสมบัติ', ['มี 8 กล่องต่อรอบ เรืองแสงสีทอง', 'กดค้าง 3 วิ เพื่อเปิด ถ้ามีของอยู่แล้วเลือกเก็บของเดิมหรือสลับได้']);
@@ -984,9 +995,9 @@ function buildTutSteps() {
     { t: 'ดันจอยไปจนสุดขอบ = วิ่ง สังเกตขาหมาจะเปลี่ยนจากเดินเป็นวิ่ง', hl: 'joyHint', done: (dt) => { TUT.runT = p().sp > 4.6 ? TUT.runT + dt : 0; return TUT.runT > 0.8; } },
     { t: 'ลากนิ้วที่ครึ่งจอขวาเพื่อหมุนกล้องรอบตัว (บนคอมใช้เมาส์ลาก)', enter: () => { TUT.yaw0 = cam.yaw; }, done: () => Math.abs(cam.yaw - TUT.yaw0) > 1.2 },
     { t: 'เดินไปที่กล่องที่เรืองแสง แล้ว "กดค้าง" ปุ่มกลางจอจนแถบเต็ม เพื่อเปิดกล่อง', hl: 'ctx', tgt: () => chest, done: () => !!p().item },
-    { t: 'เดินไปที่ผนึก (ลำแสงม่วง) แล้วกดค้าง "เปิดผนึก" จนครบ 100% · ในเกมจริง ถ้าเพื่อนช่วยกันกดที่ผนึกเดียวกันจะเร็วขึ้น', hl: 'ctx', tgt: () => seal, done: () => seal.open },
-    { t: 'ผีมาแล้ว! ตอนผนึกยังไม่ครบ ผีมีเกราะ ลองกด "โจมตี" ใส่ผี จะเห็นว่าผีแค่ถูกผลักถอย พลังไม่ลด', hl: 'bAtk', enter: () => { tutGhostTo(0, 5); SIM.ghost.antiT = 0; TUT.n0 = 0; TUT.hits0 = TUT.pushes = 0; },
-      tick: (dt) => tutChase(dt, 1.8, 1.4), done: () => SIM.ev.some((e) => e.k === 'float' && e.t.startsWith('ผลักถอย') && e.i > TUT.evMark) },
+    { t: 'เดินไปที่จุดอาคม (ลำแสงม่วง) แล้วกดค้าง "ฟื้นพลังอาคม" จนครบ 100% · ในเกมจริง ถ้าเพื่อนช่วยกันกดที่จุดอาคมเดียวกันจะเร็วขึ้น', hl: 'ctx', tgt: () => seal, done: () => seal.open },
+    { t: 'ผีมาแล้ว! ตอนพลังอาคมยังเสื่อม เขี้ยวหมาธรรมดาทำร้ายวิญญาณไม่ได้ ทำได้แค่ไล่ให้ถอย ลองกด "ไล่ผี" ใส่ผี', hl: 'bAtk', enter: () => { tutGhostTo(0, 5); SIM.ghost.antiT = 0; TUT.n0 = 0; TUT.hits0 = TUT.pushes = 0; },
+      tick: (dt) => tutChase(dt, 1.8, 1.4), done: () => SIM.ev.some((e) => e.k === 'float' && e.t.startsWith('ไล่ถอย') && e.i > TUT.evMark) },
     { t: 'กด "เห่า" ตอนผีอยู่ใกล้ เพื่อให้ผีชะงัก (ขึ้นคำว่า ชะงัก! เหนือหัวผี)', hl: 'bBark', enter: () => { p().cd.bark = 0; SIM.ghost.antiT = 0; TUT.b0 = S.tc.barkHit; }, tick: (dt) => tutChase(dt, 2.2, 1.4), done: () => S.tc.barkHit > TUT.b0 },
     { t: 'เห็น "พัดสีแดง" ที่พื้นใต้ผีไหม? นั่นคือผีกำลังจะตี กด "หลบ" ตอนพัดแดงขึ้น', hl: 'bDodge', enter: () => { TUT.d0 = S.tc.dodgeOK; TUT.atkT = 1; SIM.ghost.antiT = 99; }, tick: (dt) => { tutChase(dt, 2.0, 1.6); tutSwing(dt); }, done: () => S.tc.dodgeOK > TUT.d0 },
     { t: 'ถ้าโดนตี พลังชีวิต (กล่องแดงซ้ายบน) จะลด จอแดงและสั่น ลองกด "ไอเทม" ใช้น้ำมนต์ฟื้นพลัง 1 ขีด', hl: 'bItem',
@@ -996,7 +1007,7 @@ function buildTutSteps() {
     { t: 'เพื่อนล้ม! เดินไปหาเพื่อน (ตามลูกศร) แล้วกดค้าง "ช่วย" 5 วิ', hl: 'ctx', tgt: () => bot,
       enter: () => { const d = p(); SIM.ghost.x = -36; SIM.ghost.z = 22; bot.x = d.x + 4; bot.z = d.z - 2; resolve(bot, 0.42); bot.state = 'down'; bot.hp = 0; bot.downT = 999; bot.revProg = 0; S.api.anim(bot, 'hit', 0.4); TUT.r0 = S.tc.revived; },
       done: () => S.tc.revived > TUT.r0 },
-    { t: 'เปิดผนึกครบ 3 จุดแล้ว เกราะผีแตก! เดินเข้าใกล้ผี แล้วกด "โจมตี" จนพลังผีหมด สังเกตตัวเลขดาเมจและแถบพลังผี (เห็นพัดแดงให้หลบ)', hl: 'bAtk',
+    { t: 'ฟื้นพลังอาคมครบ 3 จุดแล้ว! อาคมเข้าสู่ตัวหมาวัด (ตัวเรืองทอง) ปุ่มเปลี่ยนเป็น "กัด!" เดินเข้าใกล้ผีแล้วกดจนพลังผีหมด (เห็นพัดแดงให้หลบ)', hl: 'bAtk',
       enter: () => { for (const x of S.seals) { x.progress = 1; x.open = true; } S.api.enterFight(); SIM.ghost.hp = 40; SIM.ghost.antiT = 0; tutGhostTo(0, 2.6); TUT.atkT = 2.5; },
       tick: (dt) => { tutChase(dt, 1.6, 1.6); tutSwing(dt, 3.5, 1.0); const d = p(); if (d.hp <= 1) d.hp = d.maxHp; }, done: () => SIM.ghost.dead },
   ];
@@ -1018,7 +1029,7 @@ function nextTut() {
   const box = $('tut'), btns = $('tutBtns'); box.style.display = 'block'; btns.innerHTML = '';
   const mk = (txt, fn, primary) => { const b = document.createElement('button'); b.className = 'btn' + (primary ? ' primary' : ''); b.textContent = txt; b.onclick = fn; btns.append(b); };
   if (!st) {
-    $('tutK').textContent = 'ฝึกครบแล้ว'; $('tutT').textContent = 'เก่งมาก! คุณรู้วิธีเดิน เปิดกล่อง เปิดผนึก เห่า หลบ ใช้ไอเทม ใช้สกิล ช่วยเพื่อน และปราบผีแล้ว';
+    $('tutK').textContent = 'ฝึกครบแล้ว'; $('tutT').textContent = 'เก่งมาก! คุณรู้วิธีเดิน เปิดกล่อง ฟื้นพลังอาคม เห่า หลบ ใช้ไอเทม ใช้สกิล ช่วยเพื่อน และปราบผีแล้ว';
     mk('เล่นกับ Bot', () => { endTut(); buildCards(); show('select'); }, true); mk('คู่มือ', () => { endTut(); manual('chars'); show('howto'); }); mk('เมนู', () => { endTut(); show('menu'); });
     SFX.big(); R.arrow.visible = false; return;
   }

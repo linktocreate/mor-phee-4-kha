@@ -23,14 +23,14 @@ export const ROLES = [
     look: { coat: 0x1d1b22, coat2: 0xf1ede6, dark: 0x101014, accent: 0x6b4a8a, gear: 'hat', tailTip: true, fluffy: true, socks: true } },
   { id: 'runner', name: 'นักวิ่ง', breed: 'Husky', hp: 3, cd: 30, skill: 'เร่งฝีเท้า', passive: 'ความเร็ว +15%', active: 'เร่งความเร็ว +25% นาน 5 วิ', sw: '#8a8f9c',
     look: { coat: 0x8a8f9c, coat2: 0xf1efea, dark: 0x3b3f4a, accent: 0x9a7a3a, gear: 'goggles', fluffy: true, saddle: true, eye: 0x2a7aff, socks: true, tailTip: true } },
-  { id: 'mystic', name: 'จอมอาคม', breed: 'หมาวัดไทย', hp: 3, cd: 40, skill: 'ยันต์', passive: 'เปิดผนึกเร็วขึ้น 25%', active: 'ยันต์หยุดผี 3 วิ', sw: '#c98b4a',
+  { id: 'mystic', name: 'จอมอาคม', breed: 'หมาวัดไทย', hp: 3, cd: 40, skill: 'ยันต์', passive: 'ฟื้นพลังอาคมเร็วขึ้น 25%', active: 'ยันต์หยุดผี 3 วิ', sw: '#c98b4a',
     look: { coat: 0xc98b4a, coat2: 0xe9c08a, dark: 0x3a2414, accent: 0x3a1a4a, gear: 'beads', eye: 0x7a3cff } },
 ];
 export const GHOST_INFO = { name: 'ผีตายโหง', skill1: 'พุ่งโจมตี', skill2: 'กรีดร้อง' };
 export const ITEMS = { yan: 'ยันต์', water: 'น้ำมนต์', bell: 'ระฆัง', charm: 'เครื่องราง' };
 export const ITEM_DESC = { yan: 'หยุดผี 3 วิ', water: 'ฟื้นพลัง 1 ขีด', bell: 'เผยตำแหน่งผี 5 วิ', charm: 'กันโจมตี 1 ครั้ง (10 วิ)' };
 const ITEM_KEYS = Object.keys(ITEMS);
-export const CHATS = ['มาช่วยหน่อย!', 'ผีอยู่ตรงนี้!', 'กำลังเปิดผนึก', 'มารวมตัวกัน', 'ถอยก่อน!', 'ขอบคุณ!'];
+export const CHATS = ['มาช่วยหน่อย!', 'ผีอยู่ตรงนี้!', 'กำลังฟื้นพลังอาคม', 'มารวมตัวกัน', 'ถอยก่อน!', 'ขอบคุณ!'];
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[(Math.random() * a.length) | 0];
@@ -136,7 +136,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
       if (g.ctl !== 'remote') { const dx = g.x - d.x, dz = g.z - d.z, l = Math.hypot(dx, dz) || 1; g.x += dx / l * push; g.z += dz / l * push; resolve(g, 0.7); }
       if (g.antiT <= 0 && g.windT > 0) { g.windT = 0; g.cd.atk = Math.max(g.cd.atk, 0.8); g.antiT = CFG.ANTI; float(g, 'ขัดจังหวะการตี!', '#ffd27a', 3.7); }
       anim(g, 'hit', 0.3); sfx('bite', g); fxBurst(g, 0x9fe6ff, 8, 1.4, 3);
-      float(g, 'ผลักถอย! (มีเกราะ)', '#9fe6ff', 3.1);
+      float(g, 'ไล่ถอย! (ยังทำร้ายผีไม่ได้)', '#9fe6ff', 3.1);
     }
   }
   function doBark(d) {
@@ -220,8 +220,8 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
         s.open = true; s.occ = null; d.chan = null;
         fxBurst(s, 0xffd27a, 40, 1.5, 6); fxRing(s, 0xffd27a, 10, 0.9, 0.5); sfx('chime', s); emit('sealOpen', { s: s.i });
         const n = S.seals.filter((x) => x.open).length;
-        feed(`ผนึก ${s.i + 1} (${SEAL_ZONES[s.i]}) เปิดแล้ว · ${n}/3`);
-        if (n === 3) enterFight(); else banner(`เปิดผนึก ${n} / 3`, 1.6);
+        feed(`จุดอาคม ${s.i + 1} (${SEAL_ZONES[s.i]}) ฟื้นพลังแล้ว · ${n}/3`);
+        if (n === 3) enterFight(); else banner(`ฟื้นพลังอาคม ${n} / 3`, 1.6);
       }
     } else if (tgt.kind === 'revive') {
       const o = tgt.obj; o.revProg += dt / CFG.REVIVE;
@@ -243,7 +243,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
     const old = d.item; d.item = c.item; c.item = old; feed(`${nm(d)} สลับเป็น${ITEMS[d.item]}`);
   }
   function enterFight() {
-    S.phase = 'fight'; banner('เกราะผีแตก! สู้กลับ!', 3); sfx('big');
+    S.phase = 'fight'; banner('พลังอาคมกลับคืน! หมาวัดปราบผีได้แล้ว', 3); sfx('big');
     const g = S.ghost; g.stunT = 1.5; g.antiPending = false; g.antiT = 0;
     fxBurst(g, 0xb48cff, 60, 1.6, 8); fxRing(g, 0xb48cff, 14, 1, 1);
     for (const d of S.dogs) if (d.ctl === 'bot' && d.item === 'bell') useItem(d);
@@ -281,7 +281,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
     if (!e.prevChat) e.prevChat = inp.chat.n;
     if (inp.chat.n <= e.prevChat) return; e.prevChat = inp.chat.n;
     const msg = CHATS[inp.chat.m] || ''; if (!msg || !isDog) return;
-    feed(`${nm(e)}: ${msg}${msg === 'กำลังเปิดผนึก' && e.chan?.kind === 'seal' ? ` (${SEAL_ZONES[e.chan.obj.i]})` : ''}`);
+    feed(`${nm(e)}: ${msg}${msg === 'กำลังฟื้นพลังอาคม' && e.chan?.kind === 'seal' ? ` (${SEAL_ZONES[e.chan.obj.i]})` : ''}`);
     if (msg === 'มาช่วยหน่อย!' || msg === 'มารวมตัวกัน') {
       const bots = S.dogs.filter((b) => b.ctl === 'bot' && alive(b)).sort((a, b) => dist(a, e) - dist(b, e));
       bots.slice(0, msg === 'มารวมตัวกัน' ? 4 : 1).forEach((b) => { b.ai.followT = 10; b.ai.followId = e.idx; feed(`${nm(b)}: กำลังไป!`); });
@@ -368,7 +368,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
           const pen = (x) => dist(x, d) + (dist(x, g) < 7 ? 30 : 0) + (x.occ != null && x.occ !== d.idx ? 6 : 0);
           const s = S.seals.filter((x) => !x.open).sort((a, b) => pen(a) - pen(b))[0];
           if (s) {
-            if (dist(s, d) < 2.0) { want = { kind: 'seal', obj: s }; if (Math.random() < dt * 0.1) botChat(d, `กำลังเปิดผนึก (${SEAL_ZONES[s.i]})`); }
+            if (dist(s, d) < 2.0) { want = { kind: 'seal', obj: s }; if (Math.random() < dt * 0.1) botChat(d, `กำลังฟื้นพลังอาคม (${SEAL_ZONES[s.i]})`); }
             else dir = followPath(d, s, dt, 1.6);
           } else { const o = S.seals.find((x) => !x.open); if (o) dir = followPath(d, { x: o.x + 3, z: o.z + 2 }, dt, 1.5); }
         }
@@ -509,7 +509,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
   S.step = (dt) => {
     S.t += dt;
     if (S.ended) { if (S.endDelay > 0) { S.endDelay -= dt; if (S.endDelay <= 0) emit('end', {}); } return; }
-    if (S.phase === 'prep') { S.prepT -= dt; if (S.prepT <= 0) { S.phase = 'hunt'; banner('The Hunt · เปิดผนึกให้ครบ 3 จุด'); } return; }
+    if (S.phase === 'prep') { S.prepT -= dt; if (S.prepT <= 0) { S.phase = 'hunt'; banner('The Hunt · ฟื้นพลังอาคมให้ครบ 3 จุด'); } return; }
     S.time -= dt; S.revealT = Math.max(0, S.revealT - dt);
     for (const d of S.dogs) {
       tickTimers(d, dt);
