@@ -199,6 +199,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .act small{display:block;font-size:10px;font-weight:400;opacity:.8}
 #bChat{right:calc(222px + var(--sa-r));top:10px;width:52px;height:44px;border-radius:12px;font-size:14px;background:var(--panel)}
 #ctx{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);pointer-events:auto;min-width:170px;min-height:52px;padding:6px 20px;border-radius:14px;border:2px solid var(--gold);background:rgba(43,26,74,.9);font-weight:600;font-size:17px;display:none;overflow:hidden;touch-action:none}
+#bSelfRev{position:relative;overflow:hidden;min-width:220px;min-height:48px;font-size:17px}
+#bSelfRev .pg{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,210,74,.55)}
+#bSelfRev span{position:relative}
+#downPg{display:none;height:10px;margin-top:8px;border-radius:6px;background:rgba(255,255,255,.15);overflow:hidden}
+#downPg i{display:block;height:100%;width:0;background:#ffd24a}
 #ctx .pg{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(224,180,90,.45)}
 #ctx span{position:relative}
 #chatMenu{position:absolute;right:calc(222px + var(--sa-r));top:60px;display:none;flex-direction:column;gap:5px;pointer-events:auto}
@@ -263,7 +268,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   <button class="act" id="bChat"><span>แชท</span></button>
   <div id="chatMenu"></div>
   <button id="ctx"><i class="pg"></i><span id="ctxT">ฟื้นพลังอาคม</span></button>
-  <div class="panel" id="down"><b>คุณล้ม!</b><div id="downT" class="small"></div><button class="btn" id="bSelfRev" style="display:none;margin-top:6px">ฟื้นตัวเอง (กดค้าง)</button></div>
+  <div class="panel" id="down"><b>คุณล้ม!</b><div id="downT" class="small"></div><div id="downPg"><i></i></div><button class="btn" id="bSelfRev" style="display:none;margin-top:6px"><i class="pg"></i><span id="selfRevT">ฟื้นตัวเอง · กดค้าง 3 วิ</span></button></div>
   <div class="panel" id="loot"><div id="lootT"></div><div class="row" style="justify-content:center;margin-top:10px"><button class="btn" id="lootKeep">เก็บของเดิม</button><button class="btn primary" id="lootSwap">สลับ</button></div></div>
   <div id="prep"></div>
   <div id="story" class="panel"><b id="storyCd" style="color:var(--gold);font-size:22px"></b><br>อาคมคุ้มครองวัดทั้ง 3 จุดเสื่อมลง วิญญาณร้ายออกอาละวาด<br>ฟื้นพลังอาคมให้ครบ แล้วอาคมจะทำให้หมาวัดปราบผีได้</div>

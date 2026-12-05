@@ -393,7 +393,15 @@ function updateHud(dt) {
       $('ctxT').textContent = label + (input.hold ? '' : ' (กดค้าง)'); ctx.querySelector('.pg').style.width = (prog * 100) + '%';
     } else ctx.style.display = 'none';
     const dn = $('down');
-    if (me.state === 'down') { dn.style.display = 'block'; dn.querySelector('b').textContent = 'คุณล้ม!'; $('downT').textContent = `รอเพื่อนช่วย ${Math.ceil(me.downT)} วิ`; $('bSelfRev').style.display = ROLES[me.role].id === 'nurse' && !me.selfRevUsed ? 'inline-block' : 'none'; }
+    if (me.state === 'down') {
+      dn.style.display = 'block'; dn.querySelector('b').textContent = 'คุณล้ม!';
+      const canSelf = ROLES[me.role].id === 'nurse' && !me.selfRevUsed, pr = Math.max(0, Math.min(1, me.revProg || 0));
+      const selfing = canSelf && pr > 0;
+      $('downT').textContent = pr > 0 && !selfing ? `เพื่อนกำลังช่วย ${Math.round(pr * 100)}% · เหลือเวลา ${Math.ceil(me.downT)} วิ` : `รอเพื่อนมากดค้างช่วย 5 วิ · เหลือเวลา ${Math.ceil(me.downT)} วิ`;
+      $('downPg').style.display = pr > 0 && !selfing ? 'block' : 'none'; $('downPg').firstChild.style.width = (pr * 100) + '%';
+      $('bSelfRev').style.display = canSelf ? 'inline-block' : 'none';
+      if (canSelf) { $('bSelfRev').querySelector('.pg').style.width = (pr * 100) + '%'; $('selfRevT').textContent = input.selfRev && pr > 0 ? `กำลังฟื้นตัวเอง… อีก ${Math.max(0, CFG.SELF_REV * (1 - pr)).toFixed(1)} วิ` : pr > 0 ? `ฟื้นแล้ว ${Math.round(pr * 100)}% · กดค้างต่อ` : `ฟื้นตัวเอง · กดค้าง ${CFG.SELF_REV} วิ`; }
+    }
     else if (me.state === 'out') { dn.style.display = 'block'; dn.querySelector('b').textContent = 'คุณออกจากรอบ'; $('downT').textContent = 'กำลังรับชมเพื่อน'; $('bSelfRev').style.display = 'none'; }
     else dn.style.display = 'none';
   }
