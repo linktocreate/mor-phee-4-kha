@@ -1,5 +1,5 @@
 // Authoritative match simulation (runs on the host / solo device). No rendering here.
-import { resolve, los, findPath, SEAL_SPOTS, CHEST_SPOTS, SPAWNS, HIDES, inHide, BOUNDS } from './world.js';
+import { setMap, MAPS, resolve, los, findPath, SEAL_SPOTS, CHEST_SPOTS, SPAWNS, HIDES, inHide, BOUNDS } from './world.js';
 
 export const CFG = {
   MATCH: 600, PREP: 5, SEAL: 45, CHEST: 3, REVIVE: 5, SELF_REV: 3, DOWN_WAIT: 30,
@@ -60,10 +60,13 @@ export function ctxTargetFor(me, dogs, seals, chests) {
   return best;
 }
 
-export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
+export function createSim({ seats, diff = 1, auto = false, tutorial = false, map = 'ayutthaya' }) {
+  if (tutorial) map = 'ayutthaya';
+  if (map === 'random') map = Math.random() < 0.5 ? 'ayutthaya' : 'lanna';
+  setMap(map);
   const S = {
     phase: auto ? 'hunt' : 'prep', prepT: CFG.PREP, time: CFG.MATCH, t: 0, revealT: 0, ended: false, result: null,
-    ev: [], evSeq: 0, inputs: {}, diff, tut: tutorial, sealTime: tutorial ? 8 : CFG.SEAL,
+    ev: [], evSeq: 0, inputs: {}, diff, tut: tutorial, sealTime: tutorial ? 8 : 55,
     tc: { barkHit: 0, dodgeOK: 0, skill: 0, items: 0, revived: 0, dmg: 0, hurt: 0 },
   };
   if (tutorial) { S.phase = 'hunt'; S.time = 9999; }
@@ -303,6 +306,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
     if (inp.chat.n <= e.prevChat) return; e.prevChat = inp.chat.n;
     const msg = CHATS[inp.chat.m] || ''; if (!msg || !isDog) return;
     feed(`${nm(e)}: ${msg}${msg === 'กำลังฟื้นพลังอาคม' && e.chan?.kind === 'seal' ? ` (${e.chan.obj.zone})` : ''}`);
+    if (msg === 'มาช่วยหน่อย!' || msg === 'ผีอยู่ตรงนี้!' || msg === 'มารวมตัวกัน') emit('ping', { x: +e.x.toFixed(1), z: +e.z.toFixed(1), d: e.idx, t: msg === 'ผีอยู่ตรงนี้!' ? 'ghost' : 'help' });
     if (msg === 'มาช่วยหน่อย!' || msg === 'มารวมตัวกัน') {
       const bots = S.dogs.filter((b) => b.ctl === 'bot' && alive(b)).sort((a, b) => dist(a, e) - dist(b, e));
       bots.slice(0, msg === 'มารวมตัวกัน' ? 4 : 1).forEach((b) => { b.ai.followT = 10; b.ai.followId = e.idx; feed(`${nm(b)}: กำลังไป!`); });
@@ -310,6 +314,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
   }
   function updateHumanDog(d, dt) {
     const inp = S.inputs[d.id];
+    if (inp?.ping?.n && inp.ping.n !== d.prevPing) { d.prevPing = inp.ping.n; emit('ping', { x: inp.ping.x, z: inp.ping.z, d: d.idx, t: 'mark' }); }
     if (inp && inp.loot && inp.loot.n && inp.loot.n !== d.prevLoot) { d.prevLoot = inp.loot.n; lootAnswer(d, inp.loot.c, inp.loot.swap); }
     handleChat(d, inp, true);
     if (d.state === 'down') {
@@ -365,7 +370,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
     // human-like reaction to the ghost's wind-up: a delay, and only sometimes
     const threat = !g.dead && gd < 3.2 && (g.windT > 0 || g.dashT > 0);
     if (threat) {
-      if (ai.reactAt == null) { ai.reactAt = S.t + rnd(0.22, 0.55); ai.reactDo = Math.random() < [0.25, 0.42, 0.62][S.diff ?? 1]; }
+      if (ai.reactAt == null) { ai.reactAt = S.t + rnd(0.22, 0.55); ai.reactDo = Math.random() < [0.2, 0.32, 0.5][S.diff ?? 1]; }
       else if (ai.reactDo && S.t >= ai.reactAt) {
         ai.reactDo = false;
         if (d.cd.dodge <= 0 && Math.random() < 0.65) doDodge(d, Math.atan2(d.x - g.x, d.z - g.z) + rnd(-0.8, 0.8));
@@ -632,6 +637,6 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
     ev: S.ev.slice(-25),
   });
   S.api = { damageDog, stunGhost, enterFight, reviveDog, anim, emit, feed, banner, float, sfx, fxRing, fxBurst };
-  S.setup = () => ({ dogs: S.dogs.map((d) => ({ id: d.id, name: d.name, role: d.role })), ghost: { id: S.ghost.id, name: S.ghost.name, type: S.ghost.type }, chests: S.chests.map((c) => [c.x, c.z, r2(c.rot)]), seals: S.seals.map((x) => [x.x, x.z, x.zone]), diff });
+  S.setup = () => ({ dogs: S.dogs.map((d) => ({ id: d.id, name: d.name, role: d.role })), ghost: { id: S.ghost.id, name: S.ghost.name, type: S.ghost.type }, chests: S.chests.map((c) => [c.x, c.z, r2(c.rot)]), seals: S.seals.map((x) => [x.x, x.z, x.zone]), map, diff });
   return S;
 }

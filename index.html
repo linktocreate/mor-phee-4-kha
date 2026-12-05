@@ -92,8 +92,9 @@ button{font:inherit;color:inherit;cursor:pointer}
   <h2>เลือกตัวละคร</h2>
   <div class="picker" id="pickSolo"></div>
   <div class="row" style="justify-content:space-between">
-    <div class="row small">ความยาก Bot:
+    <div class="row small">ความยาก:
       <span class="seg" id="dSeg"><button data-d="0">ง่าย</button> <button data-d="1" class="sel">ปกติ</button> <button data-d="2">ยาก</button></span>
+      &nbsp;แผนที่: <span class="seg" id="mapSeg"><button data-m="ayutthaya">วัดร้าง (อยุธยา)</button> <button data-m="lanna">วัดป่า (ล้านนา)</button> <button data-m="random" class="sel">สุ่ม</button></span>
     </div>
     <div class="row"><button class="btn" id="bSelBack">กลับ</button><button class="btn primary" id="bStart">เริ่มเกม</button></div>
   </div>
@@ -123,7 +124,8 @@ button{font:inherit;color:inherit;cursor:pointer}
   <label class="small" for="nameIn">ชื่อที่เพื่อนจะเห็น</label>
   <input class="field" id="nameIn" maxlength="12" placeholder="เช่น แพน" autocomplete="off">
   <div class="row">
-    <button class="btn primary" id="bCreate">สร้างห้อง</button>
+    <button class="btn primary" id="bQuick">สุ่มจับคู่</button>
+    <button class="btn" id="bCreate">สร้างห้อง</button>
     <span class="small">หรือ</span>
     <input class="field" id="codeIn" maxlength="4" placeholder="รหัสห้อง 4 ตัว" autocomplete="off" style="width:170px;text-transform:uppercase">
     <button class="btn" id="bJoin">เข้าห้อง</button>
@@ -136,7 +138,8 @@ button{font:inherit;color:inherit;cursor:pointer}
   <div class="row" style="justify-content:space-between">
     <div><span class="small">รหัสห้อง (บอกเพื่อน)</span><div id="roomCode">----</div></div>
     <div class="row"><span class="small" id="hostDiffWrap">AI ผี:
-      <span class="seg" id="lDiff"><button data-d="0">ง่าย</button> <button data-d="1" class="sel">ปกติ</button> <button data-d="2">ยาก</button></span></span>
+      <span class="seg" id="lDiff"><button data-d="0">ง่าย</button> <button data-d="1" class="sel">ปกติ</button> <button data-d="2">ยาก</button></span>
+      แผนที่: <span class="seg" id="lMap"><button data-m="ayutthaya">อยุธยา</button> <button data-m="lanna">ล้านนา</button> <button data-m="random" class="sel">สุ่ม</button></span></span>
       <button class="btn" id="bLeave">ออก</button><span class="small" id="waitT">รอหัวห้องกดเริ่ม</span><button class="btn primary" id="bLobStart">เริ่มเกม</button></div>
   </div>
   <div id="plist"></div>
@@ -251,7 +254,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   <div class="panel" id="down"><b>คุณล้ม!</b><div id="downT" class="small"></div><button class="btn" id="bSelfRev" style="display:none;margin-top:6px">ฟื้นตัวเอง (กดค้าง)</button></div>
   <div class="panel" id="loot"><div id="lootT"></div><div class="row" style="justify-content:center;margin-top:10px"><button class="btn" id="lootKeep">เก็บของเดิม</button><button class="btn primary" id="lootSwap">สลับ</button></div></div>
   <div id="prep"></div>
-  <div id="story" class="panel">อาคมคุ้มครองวัดทั้ง 3 จุดเสื่อมลง วิญญาณร้ายออกอาละวาด<br>ฟื้นพลังอาคมให้ครบ แล้วอาคมจะทำให้หมาวัดปราบผีได้</div>
+  <div id="story" class="panel"><b id="storyCd" style="color:var(--gold);font-size:22px"></b><br>อาคมคุ้มครองวัดทั้ง 3 จุดเสื่อมลง วิญญาณร้ายออกอาละวาด<br>ฟื้นพลังอาคมให้ครบ แล้วอาคมจะทำให้หมาวัดปราบผีได้</div>
   <div id="hideTag">ซ่อนตัวในหญ้าสูง · ผีมองไม่เห็นถ้าไม่วิ่ง</div>
   <div id="lowhp">พลังเหลือ 1! ใช้น้ำมนต์ หรือให้พยาบาลรักษา</div>
   <div id="heart" aria-hidden="true">&#10084;</div>

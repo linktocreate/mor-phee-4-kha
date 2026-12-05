@@ -8,6 +8,13 @@
         ".write": true,
         ".validate": "$code.matches(/^[A-Z0-9]{4}$/)"
       }
+    },
+    "lobbies": {
+      ".read": true,
+      "$code": {
+        ".write": true,
+        ".validate": "$code.matches(/^[A-Z0-9]{4}$/)"
+      }
     }
   }
 }

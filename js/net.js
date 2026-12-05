@@ -66,6 +66,8 @@ export async function createRoom(me) {
   for (let i = 0; i < 6; i++) { code = Array.from({ length: 4 }, () => CODE_CH[(Math.random() * CODE_CH.length) | 0]).join(''); if (!(await st.get(`rooms/${code}/meta`))) break; }
   await st.set(`rooms/${code}`, { meta: { host: me.id, state: 'lobby', created: Date.now(), diff: 1 }, players: { [me.id]: me } });
   st.onDisconnectRemove(`rooms/${code}`);
+  await st.set(`lobbies/${code}`, { n: 1, t: Date.now() }).catch(() => {});
+  st.onDisconnectRemove(`lobbies/${code}`);
   return code;
 }
 export async function joinRoom(code, me) {
@@ -79,6 +81,14 @@ export async function joinRoom(code, me) {
   st.onDisconnectRemove(`rooms/${code}/players/${me.id}`);
   return meta;
 }
+// quick match: an open room that is still in its lobby, else null
+export async function findOpenRoom() {
+  const st = await getStore();
+  const all = (await st.get('lobbies').catch(() => null)) || {};
+  const now = Date.now();
+  const open = Object.entries(all).filter(([, v]) => v && v.n < 5 && now - v.t < 30 * 60 * 1000).sort((a, b) => b[1].n - a[1].n);
+  return open.length ? open[0][0] : null;
+}
 export async function room(code) {
   const st = await getStore();
   const base = `rooms/${code}`;
@@ -86,7 +96,8 @@ export async function room(code) {
     setMe: (id, patch) => st.update(`${base}/players/${id}`, patch),
     setMeta: (patch) => st.update(`${base}/meta`, patch),
     leave: (id) => st.remove(`${base}/players/${id}`),
-    close: () => st.remove(base),
+    close: () => Promise.all([st.remove(base), st.remove(`lobbies/${code}`).catch(() => {})]),
+    setLobby: (v) => (v ? st.set(`lobbies/${code}`, v) : st.remove(`lobbies/${code}`)).catch(() => {}),
     onPlayers: (cb) => st.on(`${base}/players`, (v) => cb(v || {})),
     onMeta: (cb) => st.on(`${base}/meta`, cb),
     setSetup: (v) => st.set(`${base}/setup`, v),

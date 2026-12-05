@@ -5,9 +5,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { makeDog, makeGhost } from './models.js';
-import { buildWorld, buildChest, resolve, los, BOUNDS, BOXES, CIRCLES, runeTexture } from './world.js';
+import { buildWorld, buildChest, resolve, los, setMap, MAPS, BOUNDS, BOXES, CIRCLES, runeTexture } from './world.js';
 import { createSim, CFG, ROLES, ITEMS, ITEM_DESC, CHATS, GHOST_INFO, GHOSTS, ctxTargetFor, speedOf, dist, angLerp } from './sim.js';
-import { myId, createRoom, joinRoom, room as openRoom } from './net.js';
+import { myId, createRoom, joinRoom, findOpenRoom, room as openRoom } from './net.js';
 
 const $ = (id) => document.getElementById(id);
 const AUTO = location.hash === '#autotest';
@@ -87,6 +87,7 @@ const SFX = {
   beat: (v = 0.6) => { const th = (d) => { tone(150, 0.16, 'sine', v, 0.4, AC.currentTime + d); tone(300, 0.06, 'triangle', v * 0.35, 0.5, AC.currentTime + d); noise(0.04, v * 0.4, 500, 1, AC.currentTime + d); }; if (AC) { th(0); th(0.2); } },
   yelp: () => { tone(1100, 0.16, 'square', 0.16, 0.55); tone(760, 0.22, 'triangle', 0.22, 0.6); },
   windup: (v = 0.25) => { tone(260, 0.5, 'sawtooth', v * 0.5, 3.2); noise(0.5, v * 0.6, 1400, 3); },
+  gong: () => { tone(110, 3, 'sine', 0.4, 0.98); tone(220, 2.5, 'sine', 0.18, 0.99); tone(331, 2, 'triangle', 0.08); },
   heal: () => { [660, 880, 1320].forEach((f, i) => setTimeout(() => tone(f, 0.5, 'sine', 0.18), i * 90)); },
   click: () => tone(880, 0.05, 'square', 0.08),
   whoosh: (v = 0.18) => noise(0.25, v, 700, 0.8),
@@ -107,7 +108,7 @@ function setMusic(on) {
 function musicTick() {
   if (!AC || !MUS.bus || !MUS.on) return;
   const s = state(), fight = s?.phase === 'fight', calm = !s;
-  const spb = 60 / (fight ? 126 : calm ? 60 : 76) / 2;
+  const spb = 60 / (MUS.final && !calm ? 140 : fight ? 126 : calm ? 60 : 76) / 2;
   if (MUS.next < AC.currentTime - 0.5) MUS.next = AC.currentTime + 0.05;
   while (MUS.next < AC.currentTime + 0.3) {
     const t = MUS.next, i = MUS.step % 32, mel = fight ? MEL_FIGHT : MEL_HUNT, n = mel[i], out = MUS.bus;
@@ -141,6 +142,15 @@ function updateFx(dt) {
     const f = fx[i]; f.t += dt; const k = Math.min(1, f.t / f.dur); f.upd(k, dt);
     if (k >= 1) { scene.remove(f.m); const mm = f.sub || f.m; mm.geometry?.dispose(); mm.material?.dispose(); f.tex?.dispose(); fx.splice(i, 1); }
   }
+}
+const pings = [];
+function addPing(x, z, kind) {
+  const col = kind === 'ghost' ? 0xff5a6a : kind === 'help' ? 0xffd27a : 0x9fe6ff;
+  const g = new THREE.Group(); g.position.set(x, 0, z);
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 6, 6), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, depthWrite: false })); pillar.position.y = 3; g.add(pillar);
+  const pin = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 4), new THREE.MeshBasicMaterial({ color: col, depthTest: false })); pin.rotation.x = Math.PI; pin.position.y = 6.4; pin.renderOrder = 15; g.add(pin);
+  scene.add(g); const p = { x, z, kind, t: 5, g, col }; pings.push(p);
+  fx.push({ m: g, t: 0, dur: 5, upd: (k, dt) => { p.t = 5 * (1 - k); pin.rotation.y += dt * 3; pillar.material.opacity = 0.8 * (1 - k * k); if (k >= 1) pings.splice(pings.indexOf(p), 1); }, sub: pillar });
 }
 function floatText(x, y, z, text, color = '#ffffff', big = false) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96;
@@ -188,12 +198,12 @@ function labelSprite(text, color = '#f3ece0') {
 
 // ---------------------------------------------------------------- session state
 // mode: 'solo' | 'host' | 'client'. SIM = authoritative state (solo/host). V = view state (client, built from snapshots).
-const SES = { mode: 'solo', side: 'dog', role: 5, diff: 1, name: 'คุณ', code: null, room: null, offs: [], players: {}, meta: null };
+const SES = { mode: 'solo', side: 'dog', role: 5, map: 'random', diff: 1, name: 'คุณ', code: null, room: null, offs: [], players: {}, meta: null };
 let SIM = null, V = null, R = null; // R = render scene objects for the current match
 const net = { lastSnap: 0, lastIn: 0, snapAt: 0, lastEv: 0, setup: null };
 
 // local input -> counters (works for every mode)
-const input = { jx: 0, jy: 0, hold: false, keys: {}, selfRev: false, n: { atk: 0, bark: 0, dodge: 0, skill: 0, item: 0 }, dd: null, chat: { n: 0, m: 0 }, loot: { n: 0, c: -1, swap: false } };
+const input = { jx: 0, jy: 0, hold: false, keys: {}, selfRev: false, n: { atk: 0, bark: 0, dodge: 0, skill: 0, item: 0 }, dd: null, chat: { n: 0, m: 0 }, loot: { n: 0, c: -1, swap: false }, ping: { n: 0, x: 0, z: 0 } };
 function press(k) { input.n[k]++; if (k === 'dodge') { const m = moveDir(); input.dd = m ? Math.atan2(m.x, m.z) : null; } localPress(k); }
 
 const state = () => (SES.mode === 'client' ? V : SIM);
@@ -203,6 +213,7 @@ function amGhost() { const s = state(); return !!s && s.ghost.id === ME; }
 // ---------------------------------------------------------------- build a match scene
 function buildMatch(setup) {
   teardown();
+  setMap(setup.map || 'ayutthaya');
   scene = new THREE.Scene();
   if (composer) composer.passes[0].scene = scene;
   world = buildWorld(scene, quality === 'hi');
@@ -242,6 +253,7 @@ function buildMatch(setup) {
   fx.length = 0;
 }
 function teardown() {
+  MUS.final = false; pings.length = 0;
   if (!scene) return;
   scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map?.dispose(); m.dispose(); }); });
   scene = null; R = null; fx.length = 0;
@@ -296,6 +308,7 @@ function handleEvent(e) {
     case 'sfx': { const v = near(e.x, e.z); if (v > 0.05 && SFX[e.n]) { if (['bark', 'bite', 'ghostHit', 'chime', 'scream', 'whoosh', 'windup'].includes(e.n)) SFX[e.n](Math.max(0.08, v * 0.35)); else SFX[e.n](); } break; }
     case 'feed': if (e.to == null || e.to === mi) feed(fmt(e.t)); break;
     case 'banner': banner(e.t, e.d); break;
+    case 'ping': if (!amGhost()) { addPing(e.x, e.z, e.t); const who = nameOf(e.d); if (e.t === 'mark') feed(`${who} ปักหมุด`); SFX.click(); } break;
     case 'hurt': {
       const d = state().dogs[e.d]; if (d) floatText(d.x, 1.9, d.z, '-1 พลัง', '#ff5a6a', e.d === mi);
       if (e.d === mi) {
@@ -416,6 +429,7 @@ function drawMini() {
     if (show) { mg.fillStyle = g ? '#ff9aa4' : d.state === 'down' ? '#ff9aa4' : '#9fe6ff'; mg.beginPath(); mg.arc(X(d.x), Z(d.z), 4, 0, 7); mg.fill(); }
   }
   if (!g && s.revealT > 0 && !s.ghost.dead) { mg.fillStyle = '#ff5a6a'; mg.beginPath(); mg.arc(X(s.ghost.x), Z(s.ghost.z), 6, 0, 7); mg.fill(); }
+  for (const pg of pings) { mg.strokeStyle = '#' + pg.col.toString(16).padStart(6, '0'); mg.lineWidth = 3; mg.beginPath(); mg.arc(X(pg.x), Z(pg.z), 7 + (performance.now() / 120 % 6), 0, 7); mg.stroke(); }
   const p = g ? s.ghost : me;
   mg.save(); mg.translate(X(p.x), Z(p.z)); mg.rotate(-p.h + Math.PI);
   mg.fillStyle = g ? '#c9a0ff' : '#ffd27a'; mg.beginPath(); mg.moveTo(0, -8); mg.lineTo(6, 6); mg.lineTo(0, 3); mg.lineTo(-6, 6); mg.closePath(); mg.fill(); mg.restore();
@@ -457,7 +471,15 @@ const cam = { yaw: 0, pitch: 0.42, dist: 5.4 };
     for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { input[key] = false; });
   };
   hold('ctx', 'hold'); hold('bSelfRev', 'selfRev');
-  $('mini').addEventListener('pointerdown', (e) => { e.stopPropagation(); $('mini').classList.toggle('big'); });
+  $('mini').addEventListener('pointerdown', (e) => {
+    e.stopPropagation(); const mm = $('mini');
+    if (!mm.classList.contains('big')) { mm.classList.add('big'); if (!amGhost() && state()) feed('แตะบนแผนที่เพื่อปักหมุดบอกเพื่อน'); return; }
+    if (state() && !amGhost()) {
+      const r = $('miniC').getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fz = (e.clientY - r.top) / r.height;
+      if (fx >= 0 && fx <= 1 && fz >= 0 && fz <= 1) input.ping = { n: input.ping.n + 1, x: +(BOUNDS.x0 + fx * (BOUNDS.x1 - BOUNDS.x0)).toFixed(1), z: +(BOUNDS.z0 + fz * (BOUNDS.z1 - BOUNDS.z0)).toFixed(1) };
+    }
+    mm.classList.remove('big');
+  });
   $('pauseB').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (state() && !state().ended) { if (SES.mode === 'solo') paused = true; show('pauseMenu', true); $('bResume').textContent = SES.mode === 'solo' ? 'เล่นต่อ' : 'กลับเข้าเกม'; } });
   $('bResume').onclick = () => { $('pauseMenu').classList.remove('on'); paused = false; };
   $('bQuit').onclick = () => { $('pauseMenu').classList.remove('on'); paused = false; quitMatch(); };
@@ -482,7 +504,7 @@ function moveDir() {
 }
 function inputRecord(withPos) {
   const m = moveDir();
-  const r = { n: { ...input.n }, dd: input.dd, mag: m ? m.mag : 0, mx: m ? m.x : 0, mz: m ? m.z : 0, hold: input.hold, selfRev: input.selfRev, chat: { ...input.chat }, loot: { ...input.loot } };
+  const r = { n: { ...input.n }, dd: input.dd, mag: m ? m.mag : 0, mx: m ? m.x : 0, mz: m ? m.z : 0, hold: input.hold, selfRev: input.selfRev, chat: { ...input.chat }, loot: { ...input.loot }, ping: { ...input.ping } };
   if (withPos && V?.pred) { const p = V.pred; r.px = +p.x.toFixed(2); r.pz = +p.z.toFixed(2); r.h = +p.h.toFixed(2); r.sp = +p.sp.toFixed(2); }
   return r;
 }
@@ -542,7 +564,7 @@ function step(dt) {
   // 2) visuals
   for (const u of world.updaters) u(performance.now() / 1000, dt);
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('on'); }
-  $('prep').style.display = s.phase === 'prep' ? 'block' : 'none'; $('prep').textContent = Math.ceil(s.prepT);
+  $('prep').style.display = 'none'; $('storyCd').textContent = s.phase === 'prep' ? `เริ่มใน ${Math.ceil(s.prepT)}` : '';
   $('story').style.display = s.phase === 'prep' ? 'block' : 'none';
   if (R.prevPhase !== s.phase) {
     if (s.phase === 'fight') {
@@ -600,6 +622,18 @@ function step(dt) {
   gv.stars.visible = g.stunT > 0 && !g.dead; gv.stars.rotation.y += dt * 5;
   gv.hpb.visible = s.phase === 'fight' && !g.dead && gv.fade > 0.5;
   const gk = Math.round(g.hp); if (gv.hpKey !== gk) { gv.hpKey = gk; gv.hpb.userData.draw(g.hp / g.maxHp, '#c9a0ff'); }
+  // footprints: running dogs leave glowing paw prints that only the ghost can see (3 s)
+  if (amGhost()) s.dogs.forEach((d, i) => {
+    const v = R.dogs[i]; v.printT = (v.printT || 0) - dt;
+    if (d.state === 'alive' && d.sp > 4.2 && v.printT <= 0) {
+      v.printT = 0.28; v.pside = !v.pside;
+      const off = (v.pside ? 0.12 : -0.12), m = new THREE.Mesh(new THREE.CircleGeometry(0.13, 10), new THREE.MeshBasicMaterial({ color: 0xc9a0ff, transparent: true, opacity: 0.8, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2; m.position.set(v.rx + Math.cos(v.rh) * off, 0.05, v.rz - Math.sin(v.rh) * off); scene.add(m);
+      fx.push({ m, t: 0, dur: 3, upd: (k) => { m.material.opacity = 0.8 * (1 - k); } });
+    }
+  });
+  // final minute
+  if (s.phase !== 'prep' && !s.ended && s.time <= 60 && !R.finalMin) { R.finalMin = true; banner('นาทีสุดท้าย!', 2.5); SFX.gong(); MUS.final = true; }
   updateFx(dt);
   updateCamera(dt);
   // danger cue for dogs
@@ -660,24 +694,25 @@ function enterHud() {
 function startSolo() {
   SES.mode = 'solo'; initRenderer();
   const seat = { id: ME, name: 'คุณ', side: SES.side, role: SES.role, gtype: SES.gtype || 0, ctl: AUTO ? 'bot' : 'local' };
-  SIM = createSim({ seats: [seat], diff: SES.diff, auto: AUTO }); V = null; net.lastEv = 0;
+  SIM = createSim({ seats: [seat], diff: SES.diff, auto: AUTO, map: SES.map }); V = null; net.lastEv = 0;
 
   buildMatch(SIM.setup());
   enterHud();
+  feed(`แผนที่: ${MAPS[SIM.setup().map].name} (${MAPS[SIM.setup().map].style})`);
   if (!AUTO) feed(SES.side === 'ghost' ? 'คุณคือผี: ขวางไม่ให้หมาฟื้นพลังอาคม แล้วเอาตัวรอดจนหมดเวลา' : `ไอเทมเริ่มต้นของคุณ: ${ITEMS[myDog().item]}`);
 }
 function startHostMatch() {
   SES.mode = 'host'; initRenderer();
   const seats = Object.values(SES.players).map((p) => ({ id: p.id, name: p.name, side: p.side, role: p.role, gtype: p.gtype || 0, ctl: p.id === ME ? 'local' : 'remote' }));
-  SIM = createSim({ seats, diff: SES.diff }); V = null; net.lastEv = 0; net.snapAt = 0;
+  SIM = createSim({ seats, diff: SES.diff, map: SES.meta?.map || 'random' }); V = null; net.lastEv = 0; net.snapAt = 0;
   for (const d of SIM.dogs) d.lastIn = 0; SIM.ghost.lastIn = 0;
   const setup = SIM.setup();
-  SES.room.setSetup(setup).then(() => SES.room.setMeta({ state: 'play', round: Date.now() }));
+  SES.room.setSetup(setup).then(() => SES.room.setMeta({ state: 'play', round: Date.now() })); SES.room.setLobby(null);
   buildMatch(setup);
   // remote inputs
   SES.offs.push(SES.room.onInputs((all) => { if (SIM) for (const id in all) if (id !== ME) SIM.setInput(id, all[id]); }));
   enterHud();
-  feed(`ห้อง ${SES.code} · ที่นั่งว่างใช้ Bot`);
+  feed(`ห้อง ${SES.code} · ${MAPS[setup.map].name} · ที่นั่งว่างใช้ Bot`);
 }
 function startClientMatch(setup) {
   SES.mode = 'client'; initRenderer();
@@ -838,6 +873,8 @@ const segs = (sel, cb) => { for (const b of document.querySelectorAll(sel + ' bu
 segs('#qSeg', (d) => { quality = d.q; try { localStorage.setItem('m4k-q', quality); } catch (e) {} if (renderer) { renderer.dispose(); renderer = null; composer = null; } });
 for (const b of document.querySelectorAll('#qSeg button')) b.classList.toggle('sel', b.dataset.q === quality);
 segs('#dSeg', (d) => { SES.diff = +d.d; });
+segs('#mapSeg', (d) => { SES.map = d.m; });
+segs('#lMap', (d) => { if (SES.room && SES.meta?.host === ME) SES.room.setMeta({ map: d.m }); });
 segs('#lDiff', (d) => { SES.diff = +d.d; if (SES.room && SES.meta?.host === ME) SES.room.setMeta({ diff: SES.diff }); });
 const fullscreen = () => { try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch (e) {} };
 $('bPlay').onclick = () => { audioInit(); SFX.click(); fullscreen(); buildCards(); show('select'); };
@@ -856,6 +893,14 @@ try { $('nameIn').value = localStorage.getItem('m4k-name') || ''; } catch (e) {}
 const getName = () => { const n = ($('nameIn').value || '').trim().slice(0, 12) || 'ผู้เล่น'; try { localStorage.setItem('m4k-name', n); } catch (e) {} return n; };
 $('bOnline').onclick = () => { audioInit(); fullscreen(); $('onErr').textContent = ''; show('online'); };
 $('bOnBack').onclick = () => show('menu');
+$('bQuick').onclick = async () => {
+  $('onErr').textContent = 'กำลังหาห้องที่เปิดรออยู่…';
+  try {
+    const code = await withTimeout(findOpenRoom(), 12000);
+    if (code) { $('codeIn').value = code; $('bJoin').onclick(); }
+    else { $('onErr').textContent = 'ยังไม่มีห้องว่าง กำลังสร้างห้องใหม่ให้…'; $('bCreate').onclick(); }
+  } catch (e) { $('onErr').textContent = 'สุ่มห้องไม่สำเร็จ: ' + (e.message || e); }
+};
 $('bCreate').onclick = async () => {
   $('onErr').textContent = 'กำลังสร้างห้อง…';
   try {
@@ -882,7 +927,7 @@ async function enterRoom(code) {
   SES.code = code; SES.room = await openRoom(code); SES.players = {}; SES.meta = null;
   for (const off of SES.offs) off?.(); SES.offs = [];
   $('roomCode').textContent = code; $('lobErr').textContent = '';
-  SES.offs.push(SES.room.onPlayers((v) => { SES.players = v || {}; renderLobby(); }));
+  SES.offs.push(SES.room.onPlayers((v) => { SES.players = v || {}; renderLobby(); if (SES.meta?.host === ME && SES.meta.state === 'lobby') SES.room.setLobby({ n: Object.keys(SES.players).length, t: Date.now() }); }));
   SES.offs.push(SES.room.onMeta((m) => onMeta(m)));
   show('lobby');
 }
@@ -927,6 +972,7 @@ function renderLobby() {
   $('waitT').style.display = isHost ? 'none' : 'inline';
   $('hostDiffWrap').style.visibility = isHost ? 'visible' : 'hidden';
   for (const b of document.querySelectorAll('#lDiff button')) b.classList.toggle('sel', +b.dataset.d === SES.diff);
+  for (const b of document.querySelectorAll('#lMap button')) { b.classList.toggle('sel', b.dataset.m === (SES.meta.map || 'random')); b.disabled = !isHost; }
 }
 $('bLobStart').onclick = () => {
   const pl = Object.values(SES.players);
@@ -941,7 +987,7 @@ function teardownMatchOnly() {
   SIM = null; V = null; teardown();
 }
 function backToLobby() {
-  SES.room.setMeta({ state: 'lobby' });
+  SES.room.setMeta({ state: 'lobby' }); SES.room.setLobby({ n: Object.keys(SES.players).length, t: Date.now() });
   SES.room.sendSnap(null); SES.room.setSetup(null);
   teardownMatchOnly(); show('lobby'); renderLobby();
 }
@@ -1007,6 +1053,9 @@ function manual(tab) {
     card('ช่วงที่ 2 · ปราบวิญญาณร้าย', ['ฟื้นพลังอาคมครบ 3 จุด อาคมเข้าสู่ตัวหมาวัด (ตัวเรืองทอง) ผีหยุดนิ่ง 1.5 วิ', 'ปุ่มเปลี่ยนจาก "ไล่ผี" เป็น "กัด!" ทุกตัวรุมกัดจนพลังผีหมด จะเห็นตัวเลขดาเมจเด้งเหนือหัวผี', 'แถบพลังผีอยู่บนกลางจอ และเหนือหัวผี'], null, 'tex/man/bite.jpg');
     card('พลังชีวิต · ล้ม · ชุบ', ['พลังชีวิตคือกล่องแดงซ้ายบน และแถบเหนือหัวหมา', 'โดนตี 1 ครั้ง = พลังลด 1 (ทหารมี 4 ขีด ตัวอื่น 3 ขีด)', 'พลังหมดครั้งแรก = ล้ม รอเพื่อนกดค้างช่วย 5 วิ ภายใน 30 วิ', 'ล้มครั้งที่สอง = ออกจากรอบ ดูเพื่อนเล่นต่อ'], null, 'tex/man/down.jpg');
     card('สัญญาณอันตราย', ['ขอบจอแดง + เสียงหัวใจ + หัวใจเต้นบนจอ = ผีอยู่ใกล้', 'วงสีแดงใต้ผี = ผีกำลังจะตี ให้กด "หลบ" หรือ "เห่า"', 'ขอบจอแดงกะพริบตลอด = พลังเหลือ 1'], null, 'tex/man/fan.jpg');
+    card('แผนที่ 2 แบบ', ['วัดร้างต้องคำสาป (อยุธยา): วิหารอิฐ เจดีย์ สระบัว กำแพงพัง', 'วัดป่าเงาจันทร์ (ล้านนา): วิหารไม้ หอระฆัง ดงไผ่ รั้วไม้ หมอกหนา', 'จุดอาคมสุ่ม 3 จาก 6 ที่ในแต่ละรอบ ต้องออกสำรวจหาเอง']);
+    card('ค้นหาจุดอาคม', ['ตอนเริ่มไม่มีใครรู้ว่าจุดอาคมอยู่ไหน ไม่มีลำแสงให้เห็นจากไกล', 'หมาตัวไหนเดินไปเจอ (ระยะ 9 ม.) ทั้งทีมจะเห็นบนแผนที่ย่อ', 'ผีต้องเจอเอง หรือได้ยินเสียงตอนหมากำลังฟื้นอาคม (ระยะ 30 ม.)']);
+    card('ปักหมุด · รอยเท้า · นาทีสุดท้าย', ['แตะแผนที่ย่อให้ขยาย แล้วแตะจุดที่ต้องการ = ปักหมุดให้เพื่อนเห็น 5 วิ', 'แชท "มาช่วยหน่อย!" / "ผีอยู่ตรงนี้!" จะปักหมุดตรงตัวเราอัตโนมัติ', 'หมาที่วิ่งจะทิ้งรอยเท้าเรืองแสงให้ผีเห็น 3 วิ · เดินช้าไม่ทิ้งรอย', 'เหลือ 60 วิ: เสียงฆ้อง เพลงเร่ง และเวลาเป็นสีแดง']);
     card('ซ่อนตัวในหญ้าสูง', ['ทั่วแผนที่มีพงหญ้าสูงกว่าตัวหมา', 'เดินหรือยืนอยู่ในหญ้า = ผีมองไม่เห็น (ต้องเข้ามาใกล้มาก ๆ ถึงจะเจอ)', 'ถ้าวิ่ง โจมตี หรือกดฟื้นพลังอาคม จะถูกมองเห็นทันที · ใช้หลบตอนถูกไล่'], null, 'tex/man/hide.jpg');
   } else if (tab === 'ctrl') {
     card('หน้าจอในเกม', ['แตะแผนที่ย่อเพื่อขยาย · ปุ่มกลางจอขึ้นเฉพาะตอนอยู่ใกล้จุดอาคม กล่อง หรือเพื่อนที่ล้ม'], null, HUD_SVG);
