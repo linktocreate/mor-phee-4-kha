@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>หมอผีสี่ขา – Prototype</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="หมอผีสี่ขา">
+<meta name="theme-color" content="#120b22">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;700&display=swap">
 <style>
@@ -76,7 +83,9 @@ button{font:inherit;color:inherit;cursor:pointer}
     <button class="btn primary" id="bOnline">ออนไลน์ 5 คน</button>
     <button class="btn" id="bTut">ฝึกเล่น (สาธิต)</button>
     <button class="btn" id="bHow">คู่มือ</button>
+    <button class="btn" id="bFull">⛶ เต็มจอ</button>
   </div>
+  <p class="small" id="iosTip" style="display:none;margin-top:8px;color:var(--gold)">iPhone/iPad: Safari ซ่อนแถบด้านบนให้ไม่ได้ · กดปุ่มแชร์ ⬆ → “เพิ่มไปยังหน้าจอโฮม” แล้วเปิดเกมจากไอคอน จะเต็มจอทุกครั้ง</p>
   <p class="small" style="margin-top:10px">คุณภาพภาพ:
     <span class="seg" id="qSeg"><button data-q="hi" class="sel">สวย</button> <button data-q="lo">ลื่น</button></span>
     &nbsp; เพลงประกอบ: <span class="seg" id="mSeg"><button data-m="1" class="sel">เปิด</button> <button data-m="0">ปิด</button></span></p>

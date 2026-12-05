@@ -876,7 +876,24 @@ segs('#dSeg', (d) => { SES.diff = +d.d; });
 segs('#mapSeg', (d) => { SES.map = d.m; });
 segs('#lMap', (d) => { if (SES.room && SES.meta?.host === ME) SES.room.setMeta({ map: d.m }); });
 segs('#lDiff', (d) => { SES.diff = +d.d; if (SES.room && SES.meta?.host === ME) SES.room.setMeta({ diff: SES.diff }); });
-const fullscreen = () => { try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch (e) {} };
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const STANDALONE = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const fullscreen = () => {
+  if (STANDALONE || isFull()) return;
+  const el = document.documentElement;
+  try {
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    const pr = req && req.call(el, { navigationUI: 'hide' });
+    Promise.resolve(pr).then(() => { try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch (e) {} }).catch(() => {});
+  } catch (e) {}
+  setTimeout(() => scrollTo(0, 1), 50);
+};
+if (IS_IOS && !STANDALONE) $('iosTip').style.display = 'block';
+if (STANDALONE) $('bFull').style.display = 'none';
+$('bFull').onclick = () => { if (IS_IOS && !document.documentElement.webkitRequestFullscreen && !document.documentElement.requestFullscreen) { $('iosTip').style.display = 'block'; return; } fullscreen(); };
+// ถ้าหลุดจากเต็มจอระหว่างเล่น (เช่น สลับแอป) แตะจอครั้งถัดไปจะขอเต็มจอใหม่
+addEventListener('pointerdown', () => { if (!isFull() && !STANDALONE && $('hud') && getComputedStyle($('hud')).display !== 'none') fullscreen(); }, { capture: true });
 $('bPlay').onclick = () => { audioInit(); SFX.click(); fullscreen(); buildCards(); show('select'); };
 $('bHow').onclick = () => { manual('story'); for (const x of document.querySelectorAll('#manTabs button')) x.classList.toggle('sel', x.dataset.t === 'story'); show('howto'); };
 $('bHowBack').onclick = () => show('menu');
