@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { makeDog, makeGhost } from './models.js';
-import { buildWorld, buildChest, resolve, los, setMap, MAPS, BOUNDS, BOXES, CIRCLES, runeTexture } from './world.js';
+import { buildWorld, buildChest, resolve, los, setMap, MAPS, BOUNDS, BOXES, CIRCLES, runeTexture, findPath } from './world.js';
 import { createSim, CFG, ROLES, ITEMS, ITEM_DESC, CHATS, GHOST_INFO, GHOSTS, ctxTargetFor, speedOf, dist, angLerp } from './sim.js';
 import { myId, createRoom, joinRoom, findOpenRoom, room as openRoom } from './net.js';
 
@@ -306,6 +306,10 @@ function buildMatch(setup) {
   R.ghost = { model: gm, marker, tele, teleLine, teleSlam, teleG, traps, stars, hpb: ghb, hpKey: '', rx: null, rz: 0, rh: 0, lastAc: 0, fade: 1 };
   const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.9, 4), new THREE.MeshBasicMaterial({ color: 0xffd27a })); arrow.rotation.x = Math.PI; arrow.visible = false; scene.add(arrow);
   R.arrow = arrow; R.shake = 0;
+  // tutorial path: glowing chevrons on the ground from the player to the target
+  const chevG = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.45, -0.25), new THREE.Vector2(0, 0.25), new THREE.Vector2(0.45, -0.25), new THREE.Vector2(0.45, -0.05), new THREE.Vector2(0, 0.45), new THREE.Vector2(-0.45, -0.05)]));
+  R.chev = []; for (let k = 0; k < 24; k++) { const m = new THREE.Mesh(chevG, new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); m.rotation.order = 'YXZ'; m.visible = false; scene.add(m); R.chev.push(m); }
+  R.chevPath = null; R.chevT = 0;
   setup.chests.forEach(([x, z, rot]) => { const c = buildChest(scene, x, z); c.group.rotation.y = rot; R.chests.push(c); });
   fx.length = 0;
 }
@@ -1174,23 +1178,23 @@ function tutSwing(dt, every = 3, wind = 0.9) {
 function buildTutSteps() {
   const S = SIM, p = () => myDog(), seal = S.seals[0], chest = S.chests[0], bot = S.dogs[1];
   return [
-    { t: 'ลากนิ้วที่ครึ่งจอซ้ายเพื่อเดิน (บนคอมใช้ W A S D) ลองเดินตามลูกศรสีทอง', hl: 'joyHint', tgt: () => ({ x: -41, z: 6 }), done: () => dist(p(), TUT.start) > 3 },
-    { t: 'ดันจอยไปจนสุดขอบ = วิ่ง สังเกตขาหมาจะเปลี่ยนจากเดินเป็นวิ่ง', hl: 'joyHint', done: (dt) => { TUT.runT = p().sp > 4.6 ? TUT.runT + dt : 0; return TUT.runT > 0.8; } },
-    { t: 'ลากนิ้วที่ครึ่งจอขวาเพื่อหมุนกล้องรอบตัว (บนคอมใช้เมาส์ลาก)', enter: () => { TUT.yaw0 = cam.yaw; }, done: () => Math.abs(cam.yaw - TUT.yaw0) > 1.2 },
-    { t: 'เดินไปที่กล่องที่เรืองแสง แล้ว "กดค้าง" ปุ่มกลางจอจนแถบเต็ม เพื่อเปิดกล่อง', hl: 'ctx', tgt: () => chest, done: () => !!p().item },
-    { t: 'เดินไปที่จุดอาคม (ลำแสงม่วง) แล้วกดค้าง "ฟื้นพลังอาคม" จนครบ 100% · ในเกมจริง ถ้าเพื่อนช่วยกันกดที่จุดอาคมเดียวกันจะเร็วขึ้น', hl: 'ctx', tgt: () => seal, done: () => seal.open },
-    { t: 'ผีมาแล้ว! ตอนพลังอาคมยังเสื่อม เขี้ยวหมาธรรมดาทำร้ายวิญญาณไม่ได้ ทำได้แค่ไล่ให้ถอย ลองกด "ไล่ผี" ใส่ผี', hl: 'bAtk', enter: () => { tutGhostTo(0, 5); SIM.ghost.antiT = 0; TUT.n0 = 0; TUT.hits0 = TUT.pushes = 0; },
+    { t: 'เดิน: แตะนิ้วในวงกลมซ้ายล่าง แล้วลากไปทางที่อยากไป · เดินตามลูกศรทองบนพื้น (คอม: W A S D)', hl: 'joyHint', gest: 'joy', tgt: () => ({ x: -41, z: 6 }), done: () => dist(p(), TUT.start) > 3 },
+    { t: 'วิ่ง: ลากนิ้วออกไปให้สุดขอบวงกลม ค้างไว้ หมาจะเปลี่ยนจากเดินเป็นวิ่ง', hl: 'joyHint', gest: 'run', done: (dt) => { TUT.runT = p().sp > 4.6 ? TUT.runT + dt : 0; return TUT.runT > 0.8; } },
+    { t: 'หมุนกล้อง: ปัดนิ้วไปซ้าย–ขวาที่ครึ่งจอขวา (ตามมือที่ขึ้นบนจอ) เพื่อมองรอบตัว (คอม: ลากเมาส์)', gest: 'look', enter: () => { TUT.yaw0 = cam.yaw; }, done: () => Math.abs(cam.yaw - TUT.yaw0) > 1.2 },
+    { t: 'เดินตามลูกศรบนพื้นไปที่กล่องเรืองแสง พอถึงจะมีปุ่ม “เปิดกล่อง” ขึ้นกลางจอ ให้กดค้างจนแถบเต็ม', hl: 'ctx', gest: 'walkhold', tgt: () => chest, done: () => !!p().item },
+    { t: 'เดินตามลูกศรบนพื้นไปที่จุดอาคม (ลำแสงม่วง) แล้วกดค้าง "ฟื้นพลังอาคม" จนครบ 100% · ในเกมจริง ถ้าเพื่อนช่วยกันกดที่จุดอาคมเดียวกันจะเร็วขึ้น', gest: 'walkhold', hl: 'ctx', tgt: () => seal, done: () => seal.open },
+    { t: 'ผีมาแล้ว! ตอนพลังอาคมยังเสื่อม เขี้ยวหมาธรรมดาทำร้ายวิญญาณไม่ได้ ทำได้แค่ไล่ให้ถอย ลองกด "ไล่ผี" ใส่ผี', gest: 'tap', hl: 'bAtk', enter: () => { tutGhostTo(0, 5); SIM.ghost.antiT = 0; TUT.n0 = 0; TUT.hits0 = TUT.pushes = 0; },
       tick: (dt) => tutChase(dt, 1.8, 1.4), done: () => SIM.ev.some((e) => e.k === 'float' && e.t.startsWith('ไล่ถอย') && e.i > TUT.evMark) },
-    { t: 'กด "เห่า" ตอนผีอยู่ใกล้ เพื่อให้ผีชะงัก (ขึ้นคำว่า ชะงัก! เหนือหัวผี)', hl: 'bBark', enter: () => { p().cd.bark = 0; SIM.ghost.antiT = 0; TUT.b0 = S.tc.barkHit; }, tick: (dt) => tutChase(dt, 2.2, 1.4), done: () => S.tc.barkHit > TUT.b0 },
-    { t: 'เห็น "พัดสีแดง" ที่พื้นใต้ผีไหม? นั่นคือผีกำลังจะตี กด "หลบ" ตอนพัดแดงขึ้น', hl: 'bDodge', enter: () => { TUT.d0 = S.tc.dodgeOK; TUT.atkT = 1; SIM.ghost.antiT = 99; }, tick: (dt) => { tutChase(dt, 2.0, 1.6); tutSwing(dt); }, done: () => S.tc.dodgeOK > TUT.d0 },
-    { t: 'ถ้าโดนตี พลังชีวิต (กล่องแดงซ้ายบน) จะลด จอแดงและสั่น ลองกด "ไอเทม" ใช้น้ำมนต์ฟื้นพลัง 1 ขีด', hl: 'bItem',
+    { t: 'กด "เห่า" ตอนผีอยู่ใกล้ เพื่อให้ผีชะงัก (ขึ้นคำว่า ชะงัก! เหนือหัวผี)', gest: 'tap', hl: 'bBark', enter: () => { p().cd.bark = 0; SIM.ghost.antiT = 0; TUT.b0 = S.tc.barkHit; }, tick: (dt) => tutChase(dt, 2.2, 1.4), done: () => S.tc.barkHit > TUT.b0 },
+    { t: 'เห็น "พัดสีแดง" ที่พื้นใต้ผีไหม? นั่นคือผีกำลังจะตี กด "หลบ" ตอนพัดแดงขึ้น', gest: 'tap', hl: 'bDodge', enter: () => { TUT.d0 = S.tc.dodgeOK; TUT.atkT = 1; SIM.ghost.antiT = 99; }, tick: (dt) => { tutChase(dt, 2.0, 1.6); tutSwing(dt); }, done: () => S.tc.dodgeOK > TUT.d0 },
+    { t: 'ถ้าโดนตี พลังชีวิต (กล่องแดงซ้ายบน) จะลด จอแดงและสั่น ลองกด "ไอเทม" ใช้น้ำมนต์ฟื้นพลัง 1 ขีด', gest: 'tap', hl: 'bItem',
       enter: () => { const d = p(); d.invulT = 0; d.shieldT = 0; d.charmT = 0; if (d.hp >= d.maxHp) S.api.damageDog(d); d.item = 'water'; SIM.ghost.x = d.x + 9; SIM.ghost.z = d.z + 9; resolve(SIM.ghost, 0.7); SIM.ghost.antiT = 0; TUT.i0 = S.tc.items; },
       done: () => S.tc.items > TUT.i0 },
-    { t: 'สกิลของจอมอาคมคือ "ยันต์" หยุดผี 3 วิ กด "สกิล" ตอนผีอยู่ไม่เกิน 8 เมตร', hl: 'bSkill', enter: () => { p().cd.skill = 0; SIM.ghost.antiT = 0; SIM.ghost.stunT = 0; tutGhostTo(0, 4.5); TUT.s0 = S.tc.skill; }, tick: (dt) => tutChase(dt, 3, 1), done: () => S.tc.skill > TUT.s0 },
-    { t: 'เพื่อนล้ม! เดินไปหาเพื่อน (ตามลูกศร) แล้วกดค้าง "ช่วย" 5 วิ', hl: 'ctx', tgt: () => bot,
+    { t: 'สกิลของจอมอาคมคือ "ยันต์" หยุดผี 3 วิ กด "สกิล" ตอนผีอยู่ไม่เกิน 8 เมตร', gest: 'tap', hl: 'bSkill', enter: () => { p().cd.skill = 0; SIM.ghost.antiT = 0; SIM.ghost.stunT = 0; tutGhostTo(0, 4.5); TUT.s0 = S.tc.skill; }, tick: (dt) => tutChase(dt, 3, 1), done: () => S.tc.skill > TUT.s0 },
+    { t: 'เพื่อนล้ม! เดินตามลูกศรบนพื้นไปหาเพื่อน แล้วกดค้างปุ่ม “ช่วย” 5 วิ', hl: 'ctx', gest: 'walkhold', tgt: () => bot,
       enter: () => { const d = p(); SIM.ghost.x = -20; SIM.ghost.z = 26; bot.x = d.x + 4; bot.z = d.z - 2; resolve(bot, 0.42); bot.state = 'down'; bot.hp = 0; bot.downT = 999; bot.revProg = 0; S.api.anim(bot, 'hit', 0.4); TUT.r0 = S.tc.revived; },
       done: () => S.tc.revived > TUT.r0 },
-    { t: 'ฟื้นพลังอาคมครบ 3 จุดแล้ว! อาคมเข้าสู่ตัวหมาวัด (ตัวเรืองทอง) ปุ่มเปลี่ยนเป็น "กัด!" เดินเข้าใกล้ผีแล้วกดจนพลังผีหมด (เห็นพัดแดงให้หลบ)', hl: 'bAtk',
+    { t: 'ฟื้นพลังอาคมครบ 3 จุดแล้ว! อาคมเข้าสู่ตัวหมาวัด (ตัวเรืองทอง) ปุ่มเปลี่ยนเป็น "กัด!" เดินเข้าใกล้ผีแล้วกดจนพลังผีหมด (เห็นพัดแดงให้หลบ)', gest: 'tap', hl: 'bAtk',
       enter: () => { for (const x of S.seals) { x.progress = 1; x.open = true; } S.api.enterFight(); SIM.ghost.hp = 40; SIM.ghost.antiT = 0; tutGhostTo(0, 2.6); TUT.atkT = 2.5; },
       tick: (dt) => { tutChase(dt, 1.6, 1.6); tutSwing(dt, 3.5, 1.0); const d = p(); if (d.hp <= 1) d.hp = d.maxHp; }, done: () => SIM.ghost.dead },
   ];
@@ -1229,9 +1233,44 @@ function tutTick(dt) {
   const tg = st.tgt?.();
   R.arrow.visible = !!tg && !(tg.open);
   if (tg) { R.arrow.position.set(tg.x, 3.2 + Math.sin(performance.now() / 250) * 0.3, tg.z); R.arrow.rotation.y += dt * 2; }
+  tutPath(dt, tg && !tg.open ? tg : null);
+  tutGesture(st);
   if (st.done(dt)) { feed('สำเร็จ!'); nextTut(); }
 }
-function endTut() { TUT.on = false; $('tut').style.display = 'none'; document.querySelectorAll('.hl').forEach((e) => e.classList.remove('hl')); SIM = null; teardown(); }
+function tutPath(dt, tg) {
+  const me = myDog(); R.chevT -= dt;
+  if (!tg || !me || dist(me, tg) < 2.2) { R.chev.forEach((m) => { m.visible = false; }); R.chevPath = null; return; }
+  if (R.chevT <= 0 || !R.chevPath) { R.chevT = 0.4; R.chevPath = [{ x: me.x, z: me.z }, ...findPath(me, tg)]; R.chevPath[0] = { x: me.x, z: me.z }; }
+  // walk the polyline, dropping a chevron every 1.4 m, flowing toward the target
+  const P = R.chevPath, step = 1.7, flow = (performance.now() / 1000 * 2.2) % step;
+  let k = 0, seg = 0, along = flow + 1.0, acc = 0;
+  for (; seg < P.length - 1 && k < R.chev.length; seg++) {
+    const a = P[seg], b = P[seg + 1], L = Math.hypot(b.x - a.x, b.z - a.z); if (L < 1e-3) continue;
+    const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+    while (along - acc <= L && k < R.chev.length) {
+      const u = (along - acc) / L, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u, left = Math.hypot(tg.x - x, tg.z - z);
+      if (left < 1.6) { along = 1e9; break; }
+      const m = R.chev[k++]; m.visible = true; m.position.set(x, 0.09, z); m.rotation.set(Math.PI / 2, yaw, 0); m.scale.setScalar(1.8);
+      m.material.opacity = Math.min(0.95, 0.35 + 0.6 * Math.min(1, left / 4)) * (0.75 + 0.25 * Math.sin(performance.now() / 160 - k));
+      along += step;
+    }
+    acc += L;
+  }
+  for (; k < R.chev.length; k++) R.chev[k].visible = false;
+}
+// animated hand hints for gestures (swipe, drag, tap, hold)
+function tutGesture(st) {
+  const el = $('gest'); if (!el) return;
+  let mode = st?.gest || '';
+  if (mode === 'walkhold') mode = $('ctx').style.display === 'block' ? 'hold' : 'joy';
+  if (el.dataset.m !== mode) { el.dataset.m = mode; el.className = mode ? 'g-' + mode : ''; $('gestT').textContent = { joy: 'ลากนิ้วเพื่อเดิน', run: 'ลากสุดขอบ = วิ่ง', look: 'ปัดซ้าย–ขวา หมุนกล้อง', tap: 'แตะปุ่มนี้', hold: 'กดค้างไว้' }[mode] || ''; }
+  if (mode === 'tap' || mode === 'hold') {
+    const b = $(st.hl); if (!b) return; const r = b.getBoundingClientRect();
+    el.style.left = (r.left + r.width / 2) + 'px'; el.style.top = (r.top + r.height / 2) + 'px';
+  } else { el.style.left = ''; el.style.top = ''; }
+}
+function endTut() { const ge = $('gest'); if (ge) { ge.className = ''; ge.dataset.m = ''; } if (R?.chev) R.chev.forEach((m) => { m.visible = false; });
+  TUT.on = false; $('tut').style.display = 'none'; document.querySelectorAll('.hl').forEach((e) => e.classList.remove('hl')); SIM = null; teardown(); }
 $('bTut').onclick = () => { audioInit(); fullscreen(); startTutorial(); };
 $('bMusic').onclick = () => { audioInit(); setMusic(!MUS.on); };
 segs('#mSeg', (d) => { audioInit(); setMusic(d.m === '1'); });
