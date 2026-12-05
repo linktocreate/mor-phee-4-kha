@@ -265,7 +265,7 @@ function makeView(setup) {
     phase: 'prep', prepT: CFG.PREP, time: CFG.MATCH, revealT: 0, ended: false, result: null,
     dogs: setup.dogs.map((d, i) => ({ idx: i, id: d.id, name: d.name, role: d.role, x: 0, z: 0, h: 0, sp: 0, hp: ROLES[d.role].hp, maxHp: ROLES[d.role].hp, state: 'alive', chan: null, downT: 0, revProg: 0, item: null, cd: { atk: 0, bark: 0, dodge: 0, skill: 0 }, an: '', ad: 0, ac: 0, slowT: 0, boostT: 0, selfRevUsed: false, chestProg: 0, ctl: 'remote' })),
     ghost: { id: setup.ghost.id, name: setup.ghost.name, type: setup.ghost.type ?? 0, maxHp: GHOSTS[setup.ghost.type ?? 0].hp, invisT: 0, phaseT: 0, windKind: 'atk', traps: [], seeT: 0, x: 0, z: 0, h: 0, sp: 0, hp: GHOSTS[setup.ghost.type ?? 0].hp, stunT: 0, dashT: 0, windT: 0, dead: false, cd: { atk: 0, dash: 0, scream: 0 }, an: '', ad: 0, ac: 0 },
-    seals: setup.seals.map(([x, z, zone], i) => ({ x, z, i, zone, progress: 0, open: false, occ: null, fd: false, fg: false })),
+    seals: setup.seals.map(([x, z, zone], i) => ({ x, z, i, zone, progress: 0, open: false, occ: null, fd: 0, fg: false })),
     chests: setup.chests.map(([x, z]) => ({ x, z, opened: false, lid: false })),
     pred: null, got: false,
   };
@@ -288,7 +288,7 @@ function applySnap(sn) {
   if (!mineG) g.sp = a[3];
   g.hp = a[4]; g.stunT = a[5]; g.dashT = a[6]; g.windT = a[7]; g.dead = !!a[8]; g.cd.atk = a[9]; g.cd.dash = a[10]; g.cd.scream = a[11]; g.an = a[12]; g.ad = a[13]; g.ac = a[14];
   g.invisT = a[16] || 0; g.phaseT = a[17] || 0; g.windKind = a[18] || 'atk'; g.traps = (a[19] || []).map(([x, z]) => ({ x, z })); g.seeT = a[20] || 0;
-  sn.s.forEach((x, i) => { const s = V.seals[i]; s.progress = x[0]; s.open = !!x[1]; s.occ = x[2] < 0 ? null : x[2]; s.n = x[3] || 0; s.fd = !!((x[4] || 0) & 1); s.fg = !!((x[4] || 0) & 2); });
+  sn.s.forEach((x, i) => { const s = V.seals[i]; s.progress = x[0]; s.open = !!x[1]; s.occ = x[2] < 0 ? null : x[2]; s.n = x[3] || 0; s.fg = !!((x[4] || 0) & 1); s.fd = (x[4] || 0) >> 1; });
   sn.c.forEach((x, i) => { V.chests[i].opened = !!x[0]; V.chests[i].lid = !!x[1]; });
   for (const e of sn.ev || []) if (e.i > net.lastEv) { net.lastEv = e.i; handleEvent(e); }
   V.got = true;
@@ -299,6 +299,8 @@ function nameOf(idx) { const s = state(); const d = s?.dogs[idx]; if (!d) return
 function fmt(t) { return t.replace(/@(\d+)/g, (_, i) => nameOf(+i)); }
 function myPos() { const s = state(); if (!s) return null; if (amGhost()) return s.ghost; return myDog(); }
 const s0 = () => state();
+// a seal shows for me only once I have found it myself (or it is open)
+function sealKnown(x) { if (x.open) return true; if (amGhost()) return !!x.fg; const me = myDog(); return me ? !!(x.fd & (1 << me.idx)) : !!x.fd; }
 function handleEvent(e) {
   const me = myPos(), mi = myDog()?.idx;
   const near = (x, z) => (x == null || !me ? 1 : Math.max(0, 1 - Math.hypot(me.x - x, me.z - z) / 20));
@@ -323,7 +325,7 @@ function handleEvent(e) {
     case 'float': if (e.to == null || e.to === mi || (e.to === -1 && amGhost())) floatText(e.x, e.y, e.z, e.t, e.c); break;
     case 'slow': if (e.d === mi) feed('ผีกรีดร้อง! ความเร็วลดลง 3 วิ'); break;
     case 'sealOpen': R.seals[e.s].setOpen(); break;
-    case 'found': if (!amGhost()) { banner(`พบจุดอาคม ${s0().seals.filter((x) => x.fd).length}/3`, 1.6); SFX.chime(0.15); } break;
+    case 'found': if (!amGhost() && e.d === myDog()?.idx) { banner(`พบจุดอาคม ${s0().seals.filter(sealKnown).length}/3`, 1.6); SFX.chime(0.15); } break;
     case 'loot': if (e.d === mi) showLoot(e); break;
     case 'end': showResult(); break;
   }
@@ -410,7 +412,7 @@ function updateHud(dt) {
   $('team').style.display = TUT.on ? 'none' : 'block';
   $('timer').classList.toggle('warn', s.time <= 60);
   const n = s.seals.filter((x) => x.open).length;
-  const known = s.seals.filter((x) => (g ? x.fg : x.fd)).length;
+  const known = s.seals.filter(sealKnown).length;
   $('seals').textContent = s.phase === 'fight' ? (g ? 'อาคมกลับคืน! เอาตัวรอดจนหมดเวลา' : 'สู้กลับ! ปราบผีให้ได้') : `ฟื้นพลังอาคม ${n}/3 · ${g ? 'รู้ตำแหน่ง' : 'ค้นพบ'} ${known}/3`;
   $('gbar').style.display = s.phase === 'fight' || g ? 'block' : 'none';
   $('gbar').firstChild.style.width = (s.ghost.hp / s.ghost.maxHp * 100) + '%';
@@ -434,7 +436,7 @@ function drawMini() {
   mg.fillStyle = '#7a6658'; for (const [cx, cz, hw, hd] of BOXES) mg.fillRect(X(cx - hw), Z(cz - hd), hw * 2 * sx, hd * 2 * sz);
   mg.fillStyle = '#2a3a2a'; for (const [x, z, r] of CIRCLES) { mg.beginPath(); mg.arc(X(x), Z(z), Math.max(2, r * sx), 0, 7); mg.fill(); }
   mg.font = 'bold 13px Kanit, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle';
-  for (const x of s.seals) { if (!(x.open || (amGhost() ? x.fg : x.fd))) continue; mg.fillStyle = x.open ? '#e0b45a' : '#9a5cff'; mg.beginPath(); mg.arc(X(x.x), Z(x.z), 9, 0, 7); mg.fill(); mg.fillStyle = '#140b22'; mg.fillText(String(x.i + 1), X(x.x), Z(x.z) + 1); }
+  for (const x of s.seals) { if (!sealKnown(x)) continue; mg.fillStyle = x.open ? '#e0b45a' : '#9a5cff'; mg.beginPath(); mg.arc(X(x.x), Z(x.z), 9, 0, 7); mg.fill(); mg.fillStyle = '#140b22'; mg.fillText(String(x.i + 1), X(x.x), Z(x.z) + 1); }
   const g = amGhost(), me = myDog();
   for (const d of s.dogs) {
     if (d.id === ME || d.state === 'out') continue;
@@ -588,7 +590,7 @@ function step(dt) {
     R.prevPhase = s.phase;
   }
   const gSide = amGhost();
-  s.seals.forEach((x, i) => { const v = R.seals[i]; v.setFound(x.open || (gSide ? x.fg : x.fd)); v.progress = x.progress; v.occupant = x.occ != null; if (x.open && !v.open) { v.open = true; v.setOpen(); } v.setProgress(x.progress); v.update(performance.now() / 1000, dt); });
+  s.seals.forEach((x, i) => { const v = R.seals[i]; v.setFound(sealKnown(x)); v.progress = x.progress; v.occupant = x.occ != null; if (x.open && !v.open) { v.open = true; v.setOpen(); } v.setProgress(x.progress); v.update(performance.now() / 1000, dt); });
   s.chests.forEach((c, i) => { const v = R.chests[i]; if (c.lid) v.lid.rotation.x = -1.9; v.glow.visible = !c.opened; });
   const smooth = SES.mode === 'client' ? 1 - Math.exp(-dt * 12) : 1;
   s.dogs.forEach((d, i) => {

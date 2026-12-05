@@ -121,7 +121,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
     }
     pickIdx = best;
   }
-  S.seals = pickIdx.map((k, i) => ({ x: SEAL_SPOTS[k][0], z: SEAL_SPOTS[k][1], i, spot: k, zone: SEAL_SPOTS[k][2], progress: 0, open: false, occ: null, fd: tutorial, fg: false }));
+  S.seals = pickIdx.map((k, i) => ({ x: SEAL_SPOTS[k][0], z: SEAL_SPOTS[k][1], i, spot: k, zone: SEAL_SPOTS[k][2], progress: 0, open: false, occ: null, fd: tutorial ? 15 : 0, fg: false }));
   S.searched = new Set();
   S.chests = tutorial ? [{ x: -40, z: -2, item: 'water', opened: false, lid: false, rot: 0.4 }] : [...CHEST_SPOTS].sort(() => Math.random() - 0.5).slice(0, 8).map(([x, z]) => ({ x, z, item: pick(ITEM_KEYS), opened: false, lid: false, rot: rnd(0, 6.28) }));
   const alive = (d) => d.state === 'alive';
@@ -402,8 +402,8 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
         }
         if (!want && !dir) {
           const pen = (x) => dist(x, d) + (dist(x, g) < 7 ? 30 : 0) + (x.occ != null && x.occ !== d.idx ? 6 : 0);
-          const s = S.seals.filter((x) => !x.open && x.fd).sort((a, b) => pen(a) - pen(b))[0];
-          const unexplored = SEAL_SPOTS.map((p, k) => ({ x: p[0], z: p[1], k })).filter((p) => !S.searched.has(p.k) && !S.seals.some((x) => x.spot === p.k && x.fd));
+          const s = S.seals.filter((x) => !x.open && (x.fd & (1 << d.idx))).sort((a, b) => pen(a) - pen(b))[0];
+          const unexplored = SEAL_SPOTS.map((p, k) => ({ x: p[0], z: p[1], k })).filter((p) => !(d.searched ??= new Set()).has(p.k) && !S.seals.some((x) => x.spot === p.k && (x.fd & (1 << d.idx))));
           const explore = !s && unexplored.sort((a, b) => dist(a, d) + (d.idx * 13 % 7) - dist(b, d))[0];
           if (explore) dir = followPath(d, explore, dt, 3);
           else if (s) {
@@ -438,8 +438,8 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
       // aim assist for players: turn toward the closest dog in reach and lunge a little
       let best = null, bk = 1e9;
       for (const d of S.dogs) {
-        if (!alive(d) || (d.hidden && !(d.seenT > 0))) continue;
-        const k = dist(d, g); if (k > CFG.G_RANGE_H + 1.4) continue;
+        if (!alive(d)) continue;
+        const k = dist(d, g); if (k > CFG.G_RANGE_H + 1.4 || (d.hidden && !(d.seenT > 0) && k > 2.5)) continue;
         const da = Math.abs(((Math.atan2(d.x - g.x, d.z - g.z) - g.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
         if (da < 1.9 && k < bk) { bk = k; best = d; }
       }
@@ -627,10 +627,11 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
     for (const s of S.seals) { const who = S.dogs.filter((o) => alive(o) && o.chan?.obj === s); s.n = who.length; s.occ = who.length ? who[0].idx : null; }
     // discovery: dogs find a point within 9 m (shared by the team); the ghost finds it up close or hears dogs working on it
     for (const s of S.seals) {
-      if (!s.fd) { const f = S.dogs.find((o) => alive(o) && dist(o, s) < 9); if (f) { s.fd = true; emit('found', { s: s.i }); feed(`${nm(f)} พบจุดอาคม! (${s.zone})`); } }
+      // each dog has to find a point for themselves (teammates can still tell each other by chat or ping)
+      for (const o of S.dogs) if (alive(o) && !(s.fd & (1 << o.idx)) && dist(o, s) < 9) { s.fd |= 1 << o.idx; emit('found', { s: s.i, d: o.idx }); }
       if (!s.fg && !S.ghost.dead && (dist(S.ghost, s) < 9 || (s.n > 0 && dist(S.ghost, s) < 30))) { s.fg = true; float(S.ghost, s.n > 0 ? 'ได้ยินเสียงฟื้นอาคม!' : 'พบจุดอาคม', '#c9a0ff', 3.6, -1); }
     }
-    SEAL_SPOTS.forEach((p, k) => { if (!S.searched.has(k) && S.dogs.some((o) => alive(o) && Math.hypot(o.x - p[0], o.z - p[1]) < 7)) S.searched.add(k); });
+    SEAL_SPOTS.forEach((p, k) => { for (const o of S.dogs) if (alive(o) && Math.hypot(o.x - p[0], o.z - p[1]) < 7) (o.searched ??= new Set()).add(k); });
     checkEnd();
   };
   S.setInput = (id, inp) => {
@@ -647,7 +648,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
     g: [r2(S.ghost.x), r2(S.ghost.z), r2(S.ghost.h), r2(S.ghost.sp), r2(S.ghost.hp), r2(S.ghost.stunT), r2(S.ghost.dashT), r2(S.ghost.windT), S.ghost.dead ? 1 : 0,
       r2(S.ghost.cd.atk), r2(S.ghost.cd.dash), r2(S.ghost.cd.scream), S.ghost.an, S.ghost.ad, S.ghost.ac,
       S.ghost.type, r2(S.ghost.invisT), r2(S.ghost.phaseT), S.ghost.windKind, S.ghost.traps.map((t) => [r2(t.x), r2(t.z)]), r2(S.ghost.seeT)],
-    s: S.seals.map((s) => [r2(s.progress), s.open ? 1 : 0, s.occ == null ? -1 : s.occ, s.n || 0, (s.fd ? 1 : 0) | (s.fg ? 2 : 0)]),
+    s: S.seals.map((s) => [r2(s.progress), s.open ? 1 : 0, s.occ == null ? -1 : s.occ, s.n || 0, (s.fg ? 1 : 0) | (s.fd << 1)]),
     c: S.chests.map((c) => [c.opened ? 1 : 0, c.lid ? 1 : 0]),
     ev: S.ev.slice(-25),
   });
