@@ -693,23 +693,120 @@ function show(id, overlay = false) {
   for (const s of document.querySelectorAll('.screen')) if (!(overlay && s.id === 'hud')) s.classList.toggle('on', s.id === id);
   if (overlay) $(id).classList.add('on');
 }
+// ---------------------------------------------------------------- character picker: live 3D preview + details + name tabs with portraits
+const PK = { r: null, scene: null, cam: null, holder: null, model: null, idx: 5, t: 0, thumbs: null, canvas: null, raf: 0, actT: 0, ghost: false };
+function pkInit() {
+  if (PK.r) return;
+  PK.canvas = document.createElement('canvas');
+  PK.r = new THREE.WebGLRenderer({ canvas: PK.canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  PK.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); PK.r.toneMapping = THREE.ACESFilmicToneMapping; PK.r.toneMappingExposure = 1.3;
+  PK.scene = new THREE.Scene();
+  PK.scene.add(new THREE.HemisphereLight(0xd8ccff, 0x3a2a4a, 1.6));
+  const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(3, 5, 4); PK.scene.add(key);
+  const rim = new THREE.DirectionalLight(0xb48cff, 2.5); rim.position.set(-4, 3, -4); PK.scene.add(rim);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(1.6, 40), new THREE.MeshBasicMaterial({ color: 0xe0b45a, transparent: true, opacity: 0.18 })); floor.rotation.x = -Math.PI / 2; PK.scene.add(floor);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.6, 48), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.6, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; PK.scene.add(ring);
+  PK.cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
+  PK.holder = new THREE.Group(); PK.scene.add(PK.holder);
+}
+function pkSetModel(idx) {
+  pkInit();
+  if (PK.model) { PK.holder.remove(PK.model.root); PK.model.root.traverse((o) => { o.geometry?.dispose(); }); }
+  PK.idx = idx; PK.ghost = idx === 6;
+  PK.model = PK.ghost ? makeGhost() : makeDog(ROLES[idx].look);
+  PK.holder.add(PK.model.root); PK.holder.rotation.y = -0.5; PK.actT = 0;
+  PK.model.play(PK.ghost ? 'scream' : 'skill', PK.ghost ? 0.9 : 0.6);
+  if (PK.ghost) { PK.cam.position.set(0, 2.1, 6.4); PK.cam.lookAt(0, 1.7, 0); } else { PK.cam.position.set(0, 0.95, 2.5); PK.cam.lookAt(0, 0.38, 0); }
+}
+function pkThumbs() {
+  if (PK.thumbs) return PK.thumbs;
+  pkInit(); PK.thumbs = [];
+  PK.r.setSize(160, 110, false); PK.cam.aspect = 160 / 110; PK.cam.updateProjectionMatrix();
+  for (let i = 0; i < 7; i++) {
+    pkSetModel(i); PK.holder.rotation.y = -0.7;
+    for (let k = 0; k < 40; k++) PK.model.update(1 / 60, i === 6 ? { speed: 0, shield: false } : { speed: 0, mode: 'move' });
+    if (i === 6) { PK.cam.position.set(0, 2.5, 3.2); PK.cam.lookAt(0, 2.3, 0); } else { PK.cam.position.set(0.3, 0.85, 1.6); PK.cam.lookAt(0, 0.62, 0); }
+    PK.r.render(PK.scene, PK.cam); PK.thumbs.push(PK.canvas.toDataURL('image/png'));
+  }
+  return PK.thumbs;
+}
+function pkLoop() {
+  cancelAnimationFrame(PK.raf);
+  let lastT = performance.now();
+  const tick = (now) => {
+    const box = PK.canvas.parentElement; if (!box || !box.isConnected || box.offsetParent === null) return;
+    PK.raf = requestAnimationFrame(tick);
+    const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now; PK.t += dt; PK.actT += dt;
+    const w = box.clientWidth, h = box.clientHeight;
+    if (PK.canvas.width !== Math.round(w * PK.r.getPixelRatio())) { PK.r.setSize(w, h, false); PK.cam.aspect = w / h; PK.cam.updateProjectionMatrix(); }
+    PK.holder.rotation.y += dt * 0.5;
+    // demo cycle: idle, trot, run, bark
+    const ph = PK.t % 8, sp = PK.ghost ? 0 : ph < 2.5 ? 0 : ph < 4.5 ? 2 : ph < 7 ? 5.5 : 0;
+    if (!PK.ghost && Math.abs(ph - 7.2) < dt) PK.model.play('bark', 0.38);
+    if (PK.ghost && Math.abs(ph - 5) < dt) PK.model.play('windup', 0.5);
+    if (PK.ghost && Math.abs(ph - 5.5) < dt) PK.model.play('strike', 0.3);
+    PK.model.update(dt, PK.ghost ? { speed: 0, shield: false } : { speed: sp, mode: 'move' });
+    PK.r.render(PK.scene, PK.cam);
+  };
+  PK.raf = requestAnimationFrame(tick);
+}
+const pct = (v) => `${Math.round(v * 100)}%`;
+function pkDetails(el, idx) {
+  el.innerHTML = '';
+  const h = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; el.append(e); return e; };
+  const bars = (rows) => { const b = h('div', 'bars'); for (const [k, v, lbl] of rows) { b.append(Object.assign(document.createElement('span'), { textContent: k })); const i = document.createElement('i'); const f = document.createElement('b'); f.style.width = pct(Math.min(1, v)); i.append(f); b.append(i, Object.assign(document.createElement('span'), { textContent: lbl })); } };
+  const sk = (title, txt) => { const d = h('div', 'sk'); d.append(Object.assign(document.createElement('b'), { textContent: title + ' ' }), txt); };
+  if (idx === 6) {
+    h('h3', '', GHOST_INFO.name); h('div', 'br', 'ฝ่ายผี · ผู้เล่น 1 คน');
+    bars([['พลัง', 1, String(CFG.GHOST_HP)], ['ความเร็ว', 1.1 / 1.15, '110%'], ['ระยะตี', 0.8, `${CFG.G_RANGE} ม.`]]);
+    sk('โจมตี:', 'ชูมือ 0.45 วิ แล้วตีทุกตัวด้านหน้า (หมาเห็นพัดแดงเตือน)');
+    sk(`พุ่ง (${CFG.DASH_CD} วิ):`, 'พุ่งไปข้างหน้าเร็ว ชนหมาตัวแรกที่เจอ');
+    sk(`กรีดร้อง (${CFG.SCREAM_CD} วิ):`, 'หมาในระยะ 9 ม. ช้าลง 30% 3 วิ และหลุดจากผนึก');
+    sk('เกราะ:', 'ไม่เสียพลังจนกว่าหมาจะเปิดผนึกครบ 3 จุด');
+    h('div', 'tip', 'ชนะเมื่อหมดเวลา หรือไม่เหลือหมาที่เล่นต่อได้ · ไปเฝ้าผนึกที่ใกล้เสร็จ และกรีดร้องตอนหมารวมกลุ่ม');
+    return;
+  }
+  const r = ROLES[idx];
+  h('h3', '', r.name); h('div', 'br', r.breed);
+  bars([['พลังชีวิต', r.hp / 4, `${r.hp} ขีด`], ['ความเร็ว', (r.id === 'runner' ? 1.15 : 1) / 1.15, r.id === 'runner' ? '115%' : '100%'], ['เปิดผนึก', (r.id === 'mystic' ? 1.25 : 1) / 1.25, r.id === 'mystic' ? '125%' : '100%']]);
+  sk('ติดตัว:', r.passive);
+  sk(`สกิล "${r.skill}" (${r.cd} วิ):`, r.active);
+  sk('ทุกตัวทำได้:', 'โจมตี · เห่า · หลบ · เปิดผนึก · ช่วยเพื่อน · ใช้ไอเทม');
+  h('div', 'tip', ROLE_TIPS[r.id]);
+}
+// mount a picker in a container. opts: { selected, taken:Set, ghostTaken, onPick(idx) }
+function renderPicker(id, opts) {
+  const root = $(id); root.innerHTML = '';
+  const pv = document.createElement('div'); pv.className = 'pv';
+  const pd = document.createElement('div'); pd.className = 'pd';
+  const tabs = document.createElement('div'); tabs.className = 'tabs';
+  root.append(pv, pd, tabs);
+  pkInit(); const thumbs = pkThumbs();
+  pv.append(PK.canvas); const tag = document.createElement('span'); tag.className = 'tagl'; pv.append(tag);
+  const sel = opts.selected;
+  if (PK.idx !== sel || !PK.model) pkSetModel(sel);
+  tag.textContent = sel === 6 ? 'ฝ่ายผี' : 'ฝ่ายหมา';
+  pkDetails(pd, sel);
+  for (let i = 0; i < 7; i++) {
+    const b = document.createElement('button'); const taken = i === 6 ? opts.ghostTaken : opts.taken?.has(i);
+    b.className = (i === sel ? 'sel ' : '') + (taken ? 'taken' : '');
+    const img = document.createElement('img'); img.src = thumbs[i]; img.alt = '';
+    b.append(img, Object.assign(document.createElement('span'), { textContent: i === 6 ? 'ผี' : ROLES[i].name }));
+    if (taken) b.append(Object.assign(document.createElement('small'), { textContent: 'มีคนเลือกแล้ว' }));
+    b.onclick = () => { if (taken) { pkSetModel(i); pkDetails(pd, i); return; } SFX.click(); opts.onPick(i); };
+    tabs.append(b);
+  }
+  requestAnimationFrame(() => tabs.querySelector('.sel')?.scrollIntoView({ inline: 'center', block: 'nearest' }));
+  pkLoop();
+}
 function buildCards() {
-  const wrap = $('cards'); wrap.innerHTML = '';
-  ROLES.forEach((r, i) => {
-    const b = document.createElement('button'); b.className = 'card' + (i === SES.role ? ' sel' : '');
-    const sw = document.createElement('div'); sw.className = 'sw'; sw.style.background = r.sw; sw.style.border = '1px solid #6a5a8a';
-    b.append(sw, Object.assign(document.createElement('b'), { textContent: r.name }), Object.assign(document.createElement('i'), { textContent: r.breed }),
-      Object.assign(document.createElement('span'), { textContent: `ติดตัว: ${r.passive}` }), Object.assign(document.createElement('span'), { textContent: `สกิล: ${r.active} (CD ${r.cd} วิ)` }));
-    b.onclick = () => { SES.role = i; SFX.click(); buildCards(); };
-    wrap.appendChild(b);
-  });
-  $('cards').style.display = SES.side === 'dog' ? 'grid' : 'none'; $('ghostCard').style.display = SES.side === 'ghost' ? 'block' : 'none';
+  const sel = SES.side === 'ghost' ? 6 : SES.role;
+  renderPicker('pickSolo', { selected: sel, onPick: (i) => { if (i === 6) SES.side = 'ghost'; else { SES.side = 'dog'; SES.role = i; } buildCards(); } });
 }
 const segs = (sel, cb) => { for (const b of document.querySelectorAll(sel + ' button')) b.onclick = () => { for (const x of document.querySelectorAll(sel + ' button')) x.classList.toggle('sel', x === b); cb(b.dataset); }; };
 segs('#qSeg', (d) => { quality = d.q; try { localStorage.setItem('m4k-q', quality); } catch (e) {} if (renderer) { renderer.dispose(); renderer = null; composer = null; } });
 for (const b of document.querySelectorAll('#qSeg button')) b.classList.toggle('sel', b.dataset.q === quality);
 segs('#dSeg', (d) => { SES.diff = +d.d; });
-segs('#sideSeg', (d) => { SES.side = d.s; buildCards(); });
 segs('#lDiff', (d) => { SES.diff = +d.d; if (SES.room && SES.meta?.host === ME) SES.room.setMeta({ diff: SES.diff }); });
 const fullscreen = () => { try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch (e) {} };
 $('bPlay').onclick = () => { audioInit(); SFX.click(); fullscreen(); buildCards(); show('select'); };
@@ -787,19 +884,14 @@ function renderLobby() {
     box.append(d);
   }
   const me = SES.players[ME];
-  const cards = $('lobbyCards'); cards.innerHTML = '';
   const takenDog = new Set(pl.filter((p) => p.id !== ME && p.side === 'dog').map((p) => p.role));
   const ghostTaken = pl.some((p) => p.id !== ME && p.side === 'ghost');
-  ROLES.forEach((r, i) => {
-    const b = document.createElement('button'); b.textContent = `${r.name}\n${r.breed}`; b.style.whiteSpace = 'pre-line';
-    b.disabled = takenDog.has(i); if (me && me.side === 'dog' && me.role === i) b.className = 'sel';
-    b.onclick = () => SES.room.setMe(ME, { side: 'dog', role: i });
-    cards.append(b);
-  });
-  const gb = document.createElement('button'); gb.textContent = 'ผีตายโหง\nฝ่ายผี'; gb.style.whiteSpace = 'pre-line'; gb.disabled = ghostTaken;
-  if (me && me.side === 'ghost') gb.className = 'sel';
-  gb.onclick = () => SES.room.setMe(ME, { side: 'ghost' });
-  cards.append(gb);
+  const mySel = me ? (me.side === 'ghost' ? 6 : me.role) : 0;
+  const key = JSON.stringify([mySel, [...takenDog], ghostTaken]);
+  if (SES.pickKey !== key || !$('pickLobby').firstChild) {
+    SES.pickKey = key;
+    renderPicker('pickLobby', { selected: mySel, taken: takenDog, ghostTaken, onPick: (i) => SES.room.setMe(ME, i === 6 ? { side: 'ghost' } : { side: 'dog', role: i }) });
+  }
   $('bLobStart').style.display = isHost ? 'inline-flex' : 'none';
   $('waitT').style.display = isHost ? 'none' : 'inline';
   $('hostDiffWrap').style.visibility = isHost ? 'visible' : 'hidden';
