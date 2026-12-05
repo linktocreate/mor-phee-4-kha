@@ -329,7 +329,7 @@ function answerLoot(swap) {
 function configureButtons() {
   const g = amGhost();
   $('skillName').textContent = g ? 'พุ่ง' : ROLES[myDog()?.role ?? 0].skill;
-  $('bBark').querySelector('span').textContent = g ? 'กรีดร้อง' : 'เห่า';
+  $('barkName').textContent = g ? 'กรีดร้อง' : 'เห่า'; $('barkSub').textContent = g ? 'หมาช้าลง' : 'ผีชะงัก';
   for (const id of ['bDodge', 'bItem']) $(id).style.display = g ? 'none' : 'flex';
   $('vig').style.display = g ? 'none' : 'block';
   const me = myDog();

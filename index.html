@@ -181,19 +181,20 @@ button{font:inherit;color:inherit;cursor:pointer}
 #bBark{right:calc(132px + var(--sa-r));bottom:18px;width:66px;height:66px}
 #bDodge{right:calc(128px + var(--sa-r));bottom:96px;width:66px;height:66px}
 #bSkill{right:calc(40px + var(--sa-r));bottom:130px;width:72px;height:72px;font-size:14px}
-#bItem{right:calc(210px + var(--sa-r));bottom:18px;width:62px;height:62px;font-size:13px}
-#bChat{right:calc(212px + var(--sa-r));bottom:92px;width:54px;height:54px;font-size:13px}
+#bItem{right:calc(210px + var(--sa-r));bottom:30px;width:68px;height:68px;font-size:13px}
+.act small{display:block;font-size:10px;font-weight:400;opacity:.8}
+#bChat{right:calc(222px + var(--sa-r));top:10px;width:52px;height:44px;border-radius:12px;font-size:14px;background:var(--panel)}
 #ctx{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);pointer-events:auto;min-width:170px;min-height:52px;padding:6px 20px;border-radius:14px;border:2px solid var(--gold);background:rgba(43,26,74,.9);font-weight:600;font-size:17px;display:none;overflow:hidden;touch-action:none}
 #ctx .pg{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(224,180,90,.45)}
 #ctx span{position:relative}
-#chatMenu{position:absolute;right:calc(270px + var(--sa-r));bottom:20px;display:none;flex-direction:column;gap:5px;pointer-events:auto}
+#chatMenu{position:absolute;right:calc(222px + var(--sa-r));top:60px;display:none;flex-direction:column;gap:5px;pointer-events:auto}
 #chatMenu button{min-height:40px;padding:4px 14px;border-radius:10px;border:1.5px solid var(--gold);background:var(--panel);text-align:left}
 #down{left:50%;top:44%;transform:translate(-50%,-50%);padding:10px 18px;text-align:center;display:none;pointer-events:auto}
 #down b{color:#ff9aa4;font-size:18px}
 #pauseB{position:absolute;right:calc(170px + var(--sa-r));top:10px;width:44px;height:44px;border-radius:12px;border:1.5px solid var(--gold);background:var(--panel);pointer-events:auto;font-weight:700}
 #loot{left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px;display:none;pointer-events:auto;text-align:center;max-width:360px}
 #loot b{color:var(--gold)}
-#prep{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-size:64px;font-weight:700;color:var(--gold);text-shadow:0 2px 20px #000;display:none}
+#prep{position:absolute;left:50%;top:60%;transform:translate(-50%,-50%);font-size:64px;font-weight:700;color:var(--gold);text-shadow:0 2px 20px #000;display:none}
 #rotate{position:fixed;inset:0;z-index:99;background:#120b22;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:20px}
 #rotate b{font-size:22px;color:var(--gold)}
 @media (orientation:portrait) and (max-width:900px){#rotate{display:flex}}
@@ -236,10 +237,10 @@ button{font:inherit;color:inherit;cursor:pointer}
   <div id="look"></div>
   <div id="joy"><div id="joyHint"></div><div id="joyBase"><div id="joyKnob"></div></div></div>
   <button class="act" id="bAtk"><i class="cd"></i><span>โจมตี</span></button>
-  <button class="act" id="bBark"><i class="cd"></i><span>เห่า</span></button>
+  <button class="act" id="bBark"><i class="cd"></i><span><b id="barkName">เห่า</b><small id="barkSub">ผีชะงัก</small></span></button>
   <button class="act" id="bDodge"><i class="cd"></i><span>หลบ</span></button>
   <button class="act" id="bSkill"><i class="cd"></i><span id="skillName">สกิล</span></button>
-  <button class="act" id="bItem"><i class="cd"></i><span id="itemName">ไอเทม</span></button>
+  <button class="act" id="bItem"><i class="cd"></i><span><small>ไอเทม</small><b id="itemName">ว่าง</b></span></button>
   <button class="act" id="bChat"><span>แชท</span></button>
   <div id="chatMenu"></div>
   <button id="ctx"><i class="pg"></i><span id="ctxT">ฟื้นพลังอาคม</span></button>
