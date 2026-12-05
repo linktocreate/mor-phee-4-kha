@@ -9,3 +9,5 @@
 - ระบบออนไลน์ใช้ Firebase Realtime Database (แพ็กเกจฟรี) กฎอยู่ใน `database.rules.json`
 
 โค้ด: `js/sim.js` กติกาและ AI · `js/game.js` ภาพ ปุ่ม ห้อง ฝึกเล่น · `js/models.js` ตัวละคร · `js/world.js` ฉากวัด · `js/net.js` ห้องออนไลน์ · `js/fb.js` Firebase SDK
+
+ภาพพื้นผิว (อิฐ หญ้า ไม้ ท้องฟ้า ดวงจันทร์ น้ำ) จากตัวอย่างของ three.js (github.com/mrdoob/three.js) ย่อขนาดให้เหมาะกับมือถือ

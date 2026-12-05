@@ -210,89 +210,116 @@ export function makeDog(c) {
 }
 
 // ---------------------------------------------------------------- GHOST
+const ghostVS = `
+uniform float uTime; varying vec3 vN; varying vec3 vV; varying float vY; varying vec2 vUv;
+void main(){
+  vUv = uv; vec3 p = position; vY = p.y;
+  float low = clamp(1.0 - p.y / 2.2, 0.0, 1.0);
+  float a = atan(p.z, p.x);
+  float w = sin(uTime * 2.6 + a * 3.0 + p.y * 2.5) * 0.09 * low + sin(uTime * 4.1 + a * 7.0) * 0.03 * low;
+  p.xz *= 1.0 + w;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz);
+  gl_Position = projectionMatrix * mv;
+}`;
+const ghostFS = `
+uniform float uTime; uniform vec3 uColor; uniform vec3 uRim; uniform float uFlash; uniform float uAlpha;
+varying vec3 vN; varying vec3 vV; varying float vY; varying vec2 vUv;
+float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+void main(){
+  float fr = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+  float t = vY / 2.2;
+  float flow = n2(vec2(vUv.x * 14.0, vY * 3.0 - uTime * 0.8)) * 0.6 + n2(vec2(vUv.x * 30.0, vY * 6.0 - uTime * 1.6)) * 0.4;
+  float tatter = smoothstep(0.0, 0.35, t + (flow - 0.5) * 0.45);
+  float alpha = (0.55 + fr * 0.6) * tatter * uAlpha;
+  vec3 col = mix(uColor, uRim, fr) + uRim * flow * 0.25 * (1.0 - t) + vec3(uFlash);
+  if (alpha < 0.02) discard;
+  gl_FragColor = vec4(col, alpha);
+}`;
+function gradTex(top, bottom, w = 32, h = 128) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, top); gr.addColorStop(1, bottom); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  // ragged edges
+  g.globalCompositeOperation = 'destination-out';
+  for (let y = 0; y < h; y += 4) { const e = Math.random() * w * 0.25 * (y / h); g.fillRect(0, y, e, 4); g.fillRect(w - e, y, e, 4); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 export function makeGhost() {
   const root = new THREE.Group();
   const body = new THREE.Group(); root.add(body);
+  const U = { uTime: { value: 0 }, uColor: { value: new THREE.Color(0x2a1048) }, uRim: { value: new THREE.Color(0xc7a2ff) }, uFlash: { value: 0 }, uAlpha: { value: 1 } };
+  const dressMat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: ghostVS, fragmentShader: ghostFS, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xcfc2e6, emissive: 0x5a3f94, emissiveIntensity: 0.45, roughness: 0.55 });
+  const hairM = new THREE.MeshStandardMaterial({ map: gradTex('#0c0616', 'rgba(12,6,22,0)'), color: 0xffffff, transparent: true, roughness: 0.8, side: THREE.DoubleSide, depthWrite: false });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xd9a845, emissive: 0x5a3a00, metalness: 0.7, roughness: 0.35 });
+  const eyeM = new THREE.MeshBasicMaterial({ color: 0xf6ecff });
+  const socketM = new THREE.MeshBasicMaterial({ color: 0x0a0414 });
 
-  const dressMat = new THREE.MeshStandardMaterial({
-    color: 0x3b1f63, emissive: 0x6a2fe0, emissiveIntensity: 0.55, roughness: 0.6,
-    transparent: true, opacity: 0.92, side: THREE.DoubleSide, flatShading: true,
-  });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xc4b0e6, emissive: 0x6b4aa8, emissiveIntensity: 0.5, roughness: 0.5, flatShading: true });
-  const hairM = new THREE.MeshStandardMaterial({ color: 0x0f0820, roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
-  const gold = new THREE.MeshStandardMaterial({ color: 0xd9a845, emissive: 0x5a3a00, metalness: 0.6, roughness: 0.4, flatShading: true });
-  const eyeM = new THREE.MeshBasicMaterial({ color: 0xf2e6ff });
-
-  // dress: lathe profile flaring into wisps
+  // flowing dress (lathe) with shader
   const pts = [];
-  for (let i = 0; i <= 12; i++) {
-    const y = i / 12;
-    const r = 0.18 + Math.pow(1 - y, 1.7) * 0.75 + Math.sin(y * 9) * 0.02;
-    pts.push(new THREE.Vector2(r, y * 2.2));
+  for (let k = 0; k <= 18; k++) { const y = k / 18; pts.push(new THREE.Vector2(0.17 + Math.pow(1 - y, 1.8) * 0.85 + Math.sin(y * 9) * 0.02, y * 2.2)); }
+  const dress = new THREE.Mesh(new THREE.LatheGeometry(pts, 28), dressMat); dress.position.y = -0.3; body.add(dress);
+  // torn cloth ribbons trailing behind
+  const ribbonMat = new THREE.MeshBasicMaterial({ map: gradTex('rgba(170,120,255,0.75)', 'rgba(60,20,120,0)'), transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ribbons = [];
+  for (let k = 0; k < 7; k++) {
+    const a = Math.PI + (k / 6 - 0.5) * 2.2, rg = new THREE.Group(); rg.position.set(Math.sin(a) * 0.3, 1.6, Math.cos(a) * 0.3); rg.rotation.y = a; body.add(rg);
+    const len = 1.4 + Math.random() * 0.8, m = new THREE.Mesh(new THREE.PlaneGeometry(0.22, len, 1, 6), ribbonMat); m.position.y = -len / 2; rg.add(m);
+    ribbons.push({ g: rg, ph: Math.random() * 6.28, base: m.geometry.attributes.position.array.slice(), m });
   }
-  const dressGeo = new THREE.LatheGeometry(pts, 14);
-  const dress = new THREE.Mesh(dressGeo, dressMat); dress.position.y = -0.3; body.add(dress);
-  const dressBase = dressGeo.attributes.position.array.slice();
+  const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.35, 4, 10), dressMat); chest.position.y = 2.05; body.add(chest);
+  const sash = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 5, 16), gold); sash.rotation.x = Math.PI / 2; sash.position.y = 1.82; body.add(sash);
+  const neckl = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.025, 5, 16), gold); neckl.rotation.x = Math.PI / 2.3; neckl.position.set(0, 2.3, 0.02); body.add(neckl);
 
-  const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.35, 3, 8), dressMat); chest.position.y = 2.05; body.add(chest);
-  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 5, 14), gold); belt.rotation.x = Math.PI / 2; belt.position.y = 1.8; body.add(belt);
-
-  const headG = new THREE.Group(); headG.position.y = 2.55; body.add(headG);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), skin); head.scale.set(0.9, 1.1, 0.95); headG.add(head);
-  const crown = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.18, 6), gold); crown.position.y = 0.24; headG.add(crown);
-  for (const s of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 4), eyeM); e.position.set(0.07 * s, 0.02, 0.16); e.scale.set(1.4, 0.6, 1); headG.add(e);
+  const headG = new THREE.Group(); headG.position.y = 2.56; body.add(headG);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 14), skin); head.scale.set(0.88, 1.12, 0.95); headG.add(head);
+  const crown = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 8), gold); crown.position.y = 0.27; headG.add(crown);
+  const crownBand = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.02, 4, 16), gold); crownBand.rotation.x = Math.PI / 2; crownBand.position.y = 0.15; headG.add(crownBand);
+  for (const sd of [-1, 1]) {
+    const so = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), socketM); so.position.set(0.058 * sd, 0.02, 0.13); so.scale.set(1.3, 0.8, 0.6); headG.add(so);
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), eyeM); e.position.set(0.058 * sd, 0.02, 0.152); headG.add(e);
   }
-  // long hair strands
+  // long hair: many tapered strands down the back and over the shoulders
   const hair = [];
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 8 - 0.5) * 2.6;
-    const strand = new THREE.Group();
-    strand.position.set(Math.sin(a) * 0.15, 0.08, -Math.cos(a) * 0.12 - 0.02);
-    const len = 1.1 + Math.random() * 0.6;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.12, len, 1, 4), hairM);
-    m.position.y = -len / 2; m.rotation.y = a * 0.4;
-    strand.add(m); headG.add(strand);
-    hair.push({ g: strand, a, ph: Math.random() * TAU });
+  for (let k = 0; k < 18; k++) {
+    const a = (k / 17 - 0.5) * 3.6, front = Math.abs(a) > 1.4;
+    const strand = new THREE.Group(); strand.position.set(Math.sin(a) * 0.15, 0.1, -Math.cos(a) * 0.13 + (front ? 0.05 : -0.02)); strand.rotation.y = a * 0.5;
+    const len = (front ? 1.0 : 1.5) + Math.random() * 0.6;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.13, len, 1, 5), hairM); m.position.y = -len / 2; strand.add(m); headG.add(strand);
+    hair.push({ g: strand, ph: Math.random() * 6.28 });
   }
-  // arms with claws
+  // thin arms with long nails, sleeves of the same ghostly cloth
   const arms = [];
-  for (const s of [-1, 1]) {
-    const sh = new THREE.Group(); sh.position.set(0.26 * s, 2.25, 0); body.add(sh);
-    const up = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.6, 6), skin); up.position.y = -0.3; sh.add(up);
+  for (const sd of [-1, 1]) {
+    const sh = new THREE.Group(); sh.position.set(0.24 * sd, 2.25, 0); body.add(sh);
+    const sleeve = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.5, 10, 1, true), dressMat); sleeve.position.y = -0.22; sleeve.rotation.x = Math.PI; sh.add(sleeve);
+    const up = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.6, 8), skin); up.position.y = -0.3; sh.add(up);
     const el = new THREE.Group(); el.position.y = -0.6; sh.add(el);
-    const lo = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.55, 6), skin); lo.position.y = -0.27; el.add(lo);
-    const bracelet = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 4, 10), gold); bracelet.rotation.x = Math.PI / 2; bracelet.position.y = -0.4; el.add(bracelet);
-    for (let f = 0; f < 3; f++) {
-      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.16, 4), skin);
-      claw.position.set((f - 1) * 0.025, -0.6, 0.02); claw.rotation.x = Math.PI; el.add(claw);
-    }
-    arms.push({ sh, el, s });
+    const lo = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.026, 0.55, 8), skin); lo.position.y = -0.27; el.add(lo);
+    const br = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.012, 4, 10), gold); br.rotation.x = Math.PI / 2; br.position.y = -0.42; el.add(br);
+    for (let f = 0; f < 4; f++) { const claw = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.2, 4), skin); claw.position.set((f - 1.5) * 0.02, -0.63, 0.02); claw.rotation.x = Math.PI + 0.15; el.add(claw); }
+    arms.push({ sh, el, s: sd });
   }
-
   const light = new THREE.PointLight(0x9a5cff, 7, 11, 1.6); light.position.y = 1.8; root.add(light);
-
-  // phase-1 barrier
-  const shield = new THREE.Mesh(new THREE.IcosahedronGeometry(1.5, 1), new THREE.MeshBasicMaterial({
-    color: 0x8f5cff, transparent: true, opacity: 0.16, wireframe: true, depthWrite: false,
-  }));
+  // phase-1 barrier: hex shield with soft glow
+  const shield = new THREE.Mesh(new THREE.IcosahedronGeometry(1.55, 2), new THREE.MeshBasicMaterial({ color: 0x8f5cff, transparent: true, opacity: 0.14, wireframe: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   shield.position.y = 1.4; root.add(shield);
-
-  // wisps
-  const N = 60;
-  const wg = new THREE.BufferGeometry();
-  const wp = new Float32Array(N * 3), wd = [];
-  for (let i = 0; i < N; i++) { wd.push({ a: Math.random() * TAU, r: 0.3 + Math.random() * 0.8, y: Math.random() * 2, v: 0.4 + Math.random() * 0.6 }); }
-  wg.setAttribute('position', new THREE.BufferAttribute(wp, 3));
-  const wisps = new THREE.Points(wg, new THREE.PointsMaterial({ color: 0xb48cff, size: 0.09, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
-  root.add(wisps);
+  // mist: soft sprites drifting up from the hem
+  const cc = document.createElement('canvas'); cc.width = cc.height = 64; const cg = cc.getContext('2d');
+  const rg = cg.createRadialGradient(32, 32, 0, 32, 32, 32); rg.addColorStop(0, 'rgba(255,255,255,0.9)'); rg.addColorStop(0.4, 'rgba(255,255,255,0.35)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+  cg.fillStyle = rg; cg.fillRect(0, 0, 64, 64); const cloudTex = new THREE.CanvasTexture(cc);
+  const mist = [];
+  for (let k = 0; k < 14; k++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, color: 0x9d70ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    root.add(sp); mist.push({ sp, t: Math.random(), a: Math.random() * 6.28, r: 0.3 + Math.random() * 0.6 });
+  }
 
   const P = { t: 0, act: null, actT: 0, actDur: 0, flash: 0 };
   const S = { lean: 0, armX: [0.2, 0.2], armZ: [0, 0], elb: [-0.3, -0.3], bob: 0, tilt: 0, scale: 1 };
   function play(name, dur) { P.act = name; P.actT = 0; P.actDur = dur; }
   function flash() { P.flash = 1; }
-
-  // st: {speed, stunned, dashing, shield:bool, dead:bool}
   function update(dt, st) {
     P.t += dt;
     const sp = st.speed || 0;
@@ -302,7 +329,7 @@ export function makeGhost() {
     if (st.stunned) { T.tilt = Math.sin(P.t * 30) * 0.12; T.lean = -0.25; T.armX = [0.6, 0.6]; }
     if (P.act) {
       P.actT += dt;
-      const k = clamp(P.actT / P.actDur, 0, 1);
+      const k = Math.min(1, P.actT / P.actDur);
       if (P.act === 'windup') { T.armX = [-2.4 * k, -2.4 * k]; T.armZ = [0.5, -0.5]; T.lean = -0.2 * k; T.elb = [-0.6, -0.6]; }
       else if (P.act === 'strike') { const b = Math.sin(Math.PI * k); T.armX = [-2.4 + 3.4 * Math.min(1, k * 2), -2.4 + 3.4 * Math.min(1, k * 2)]; T.lean = 0.6 * b; T.elb = [0, 0]; }
       else if (P.act === 'scream') { const b = Math.sin(Math.PI * k); T.armX = [-1.4 * b, -1.4 * b]; T.armZ = [1.0 * b, -1.0 * b]; T.lean = -0.35 * b; }
@@ -311,35 +338,26 @@ export function makeGhost() {
     }
     if (st.dead) { T.scale = 0.001; T.lean = -0.5; }
     const a = 1 - Math.exp(-dt * 10);
-    S.lean = lerp(S.lean, T.lean, a); S.bob = lerp(S.bob, T.bob, a); S.tilt = lerp(S.tilt, T.tilt, a);
-    S.scale = lerp(S.scale, T.scale, st.dead ? dt * 1.2 : a);
-    for (let i = 0; i < 2; i++) {
-      S.armX[i] = lerp(S.armX[i], T.armX[i], a); S.armZ[i] = lerp(S.armZ[i], T.armZ[i], a); S.elb[i] = lerp(S.elb[i], T.elb[i], a);
-      arms[i].sh.rotation.x = S.armX[i]; arms[i].sh.rotation.z = S.armZ[i]; arms[i].el.rotation.x = S.elb[i];
+    S.lean += (T.lean - S.lean) * a; S.bob += (T.bob - S.bob) * a; S.tilt += (T.tilt - S.tilt) * a;
+    S.scale += (T.scale - S.scale) * (st.dead ? dt * 1.2 : a);
+    for (let k = 0; k < 2; k++) {
+      S.armX[k] += (T.armX[k] - S.armX[k]) * a; S.armZ[k] += (T.armZ[k] - S.armZ[k]) * a; S.elb[k] += (T.elb[k] - S.elb[k]) * a;
+      arms[k].sh.rotation.x = S.armX[k]; arms[k].sh.rotation.z = S.armZ[k]; arms[k].el.rotation.x = S.elb[k];
     }
     body.position.y = 0.35 + S.bob; body.rotation.x = S.lean; body.rotation.z = S.tilt;
     root.scale.setScalar(Math.max(0.001, S.scale));
-    // dress ripple
-    const pa = dressGeo.attributes.position.array;
-    for (let i = 0; i < pa.length; i += 3) {
-      const y = dressBase[i + 1], low = 1 - y / 2.2;
-      const w = Math.sin(P.t * 3 + Math.atan2(dressBase[i + 2], dressBase[i]) * 3 + y * 2) * 0.07 * low;
-      pa[i] = dressBase[i] * (1 + w); pa[i + 2] = dressBase[i + 2] * (1 + w);
+    U.uTime.value = P.t; P.flash = Math.max(0, P.flash - dt * 4);
+    U.uFlash.value = P.flash * 0.8 + (st.stunned ? 0.15 + Math.sin(P.t * 20) * 0.1 : 0);
+    skin.emissiveIntensity = 0.45 + P.flash * 2;
+    for (const h of hair) { h.g.rotation.x = -0.12 - S.lean * 0.8 - sp * 0.05 + Math.sin(P.t * 2 + h.ph) * 0.08; h.g.rotation.z = Math.sin(P.t * 1.7 + h.ph) * 0.07; }
+    for (const r of ribbons) { r.g.rotation.x = -0.25 - sp * 0.09 + Math.sin(P.t * 2.2 + r.ph) * 0.2; r.g.rotation.z = Math.sin(P.t * 1.5 + r.ph) * 0.15; }
+    for (const m of mist) {
+      m.t += dt * 0.35; if (m.t > 1) { m.t = 0; m.a = Math.random() * 6.28; m.r = 0.3 + Math.random() * 0.6; }
+      m.sp.position.set(Math.cos(m.a + P.t * 0.3) * m.r * (1 + m.t), 0.1 + m.t * 1.4, Math.sin(m.a + P.t * 0.3) * m.r * (1 + m.t));
+      const sc = 0.7 + m.t * 1.3; m.sp.scale.set(sc, sc, 1); m.sp.material.opacity = Math.sin(Math.PI * m.t) * 0.35 * (st.dead ? 0 : 1);
     }
-    dressGeo.attributes.position.needsUpdate = true;
-    for (const h of hair) { h.g.rotation.x = -0.15 - S.lean * 0.8 - sp * 0.04 + Math.sin(P.t * 2 + h.ph) * 0.08; h.g.rotation.z = Math.sin(P.t * 1.7 + h.ph) * 0.07; }
-    // wisps rise
-    const arr = wg.attributes.position.array;
-    for (let i = 0; i < N; i++) {
-      const d = wd[i]; d.y += d.v * dt; if (d.y > 2.4) d.y = 0;
-      arr[i * 3] = Math.cos(d.a + P.t * 0.5) * d.r * (1 - d.y / 3); arr[i * 3 + 1] = d.y; arr[i * 3 + 2] = Math.sin(d.a + P.t * 0.5) * d.r * (1 - d.y / 3);
-    }
-    wg.attributes.position.needsUpdate = true;
-    P.flash = Math.max(0, P.flash - dt * 4);
-    dressMat.emissiveIntensity = 0.55 + P.flash * 2 + (st.stunned ? 0.6 : 0);
-    skin.emissiveIntensity = 0.5 + P.flash * 2;
-    shield.visible = !!st.shield;
-    shield.rotation.y += dt * 0.6; shield.rotation.x += dt * 0.2;
+    shield.visible = !!st.shield; shield.rotation.y += dt * 0.6; shield.rotation.x += dt * 0.2;
+    shield.material.opacity = 0.12 + Math.sin(P.t * 3) * 0.04 + P.flash * 0.4;
     light.intensity = st.dead ? 0 : 7 + P.flash * 10;
   }
   return { root, update, play, flash };
