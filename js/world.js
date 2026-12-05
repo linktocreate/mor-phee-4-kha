@@ -1,31 +1,60 @@
 // The cursed temple map: visuals, colliders, nav grid.
 import * as THREE from 'three';
 
-export const BOUNDS = { x0: -40, x1: 40, z0: -28, z1: 28 };
-
+// The base layout is authored at 1x and spread out by K, so the temple grounds are bigger and full of cover.
+export const K = 1.45;
+export const BOUNDS = { x0: -58, x1: 58, z0: -41, z1: 41 };
+const sp = (a) => a.map((r) => [r[0] * K, r[1] * K, ...r.slice(2)]);
 // obstacles in XZ. boxes: [cx, cz, hw, hd, kind]; circles: [x, z, r, kind]
 export const BOXES = [
-  [0, -15, 7.2, 4.8, 'temple'],
-  [-12, 6, 4, 0.45, 'wall'], [14, 4, 0.45, 4, 'wall'], [-6, 18, 5, 0.45, 'wall'],
-  [26, 20, 0.45, 4, 'wall'], [-26, -21, 4, 0.45, 'wall'], [34, 3, 0.45, 3, 'wall'], [6, -1, 2.5, 0.45, 'wall'],
-  [-33, 20, 2.6, 2.1, 'sala'],
+  ...sp([
+    [0, -15, 7.2, 4.8, 'temple'],
+    [-12, 6, 4, 0.45, 'wall'], [14, 4, 0.45, 4, 'wall'], [-6, 18, 5, 0.45, 'wall'],
+    [26, 20, 0.45, 4, 'wall'], [-26, -21, 4, 0.45, 'wall'], [34, 3, 0.45, 3, 'wall'], [6, -1, 2.5, 0.45, 'wall'],
+    [-33, 20, 2.6, 2.1, 'sala'],
+    [-22, -6, 0.45, 3, 'wall'], [-4, 12, 3, 0.45, 'wall'], [28, -6, 3, 0.45, 'wall'], [10, 18, 0.45, 2.5, 'wall'],
+    [-30, 12, 3, 0.45, 'wall'], [20, -22, 0.45, 3, 'wall'], [-12, -14, 2.5, 0.45, 'wall'], [34, 18, 2.5, 0.45, 'wall'],
+  ]),
+  // outer ruins that screen the hidden magic points
+  [-47, -2, 0.45, 4, 'wall'], [-52, 6, 3, 0.45, 'wall'], [3, 30, 4, 0.45, 'wall'], [14, 36, 0.45, 3, 'wall'],
+  [45, -18, 0.45, 4, 'wall'], [54, -24, 3, 0.45, 'wall'], [-20, -30, 0.45, 3.5, 'wall'], [-30, -34, 3, 0.45, 'wall'],
+  [36, 34, 3.5, 0.45, 'wall'], [-38, 30, 0.45, 3.5, 'wall'], [-24, 34, 3, 0.45, 'wall'],
+  [44, 8, 0.45, 3, 'wall'], [-8, -33, 3, 0.45, 'wall'], [24, 0, 0.45, 2.5, 'wall'], [-40, -24, 0.45, 2.5, 'wall'],
+  [52, 28, 2.5, 2, 'sala'], [-52, -32, 2.5, 2, 'sala'],
 ];
+export const HIDES = [
+  ...sp([[-34, -20, 3], [12, -14, 3], [-16, 16, 3.2], [34, 10, 3], [-2, -24, 3], [-26, 6, 2.6], [22, 24, 2.6]]),
+  [-50, 14, 3.4], [44, -30, 3.4], [26, 38, 3], [-40, 36, 3], [54, 0, 3], [-12, -38, 3], [8, 20, 2.8], [-30, -2, 2.8],
+];
+export const inHide = (p) => HIDES.some(([x, z, r]) => Math.hypot(p.x - x, p.z - z) < r);
 export const CIRCLES = [
-  [-20, 10, 3.4, 'chedi'], [22, 10, 1.9, 'ruin'], [-30, -11, 1.8, 'ruin'], [12, -25, 1.6, 'ruin'],
-  [19, -11, 1.7, 'banyan'], [-1, 24.3, 2.7, 'pond'],
-  [-36, -24, 0.7, 'tree'], [36, -21, 0.7, 'tree'], [-8, 24, 0.7, 'tree'], [31, 24, 0.7, 'tree'],
-  [-36, 7, 0.7, 'tree'], [4, 12, 0.7, 'tree'], [-14, -6, 0.7, 'tree'], [-2, 4, 0.6, 'tree'],
+  ...sp([
+    [-20, 10, 3.4, 'chedi'], [22, 10, 1.9, 'ruin'], [-30, -11, 1.8, 'ruin'], [12, -25, 1.6, 'ruin'],
+    [19, -11, 1.7, 'banyan'], [-1, 24.3, 2.7, 'pond'],
+    [-36, -24, 0.7, 'tree'], [36, -21, 0.7, 'tree'], [-8, 24, 0.7, 'tree'], [31, 24, 0.7, 'tree'],
+    [-36, 7, 0.7, 'tree'], [4, 12, 0.7, 'tree'], [-14, -6, 0.7, 'tree'], [-2, 4, 0.6, 'tree'],
+  ]),
+  [-54, -14, 0.7, 'tree'], [-46, 32, 0.7, 'tree'], [-32, 38, 0.7, 'tree'], [20, 30, 0.7, 'tree'], [33, 39, 0.7, 'tree'],
+  [52, -26, 0.7, 'tree'], [50, 36, 0.7, 'tree'], [-14, 34, 0.7, 'tree'], [46, -38, 0.7, 'tree'], [-30, -26, 0.7, 'tree'],
+  [56, 12, 0.7, 'tree'], [-56, 24, 0.7, 'tree'], [2, -36, 0.7, 'tree'], [36, -2, 0.7, 'tree'], [-46, 8, 0.7, 'tree'],
+  [38, 18, 1.6, 'ruin'], [-44, -36, 1.6, 'ruin'], [-6, 38, 1.5, 'ruin'],
 ];
-export const SEALS = [[-32, -2], [6, 22], [32, -12]];
-export const SEAL_ZONES = ['ลานเจดีย์ตะวันตก', 'หลังกำแพงเหนือ', 'ลานไทรตะวันออก'];
+// six hidden places a magic point can appear; each match uses three of them
+export const SEAL_SPOTS = [
+  [-53, 0, 'ซากกำแพงตะวันตก'], [8, 35, 'หลังสระบัว'], [51, -18, 'มุมกำแพงตะวันออก'],
+  [-21, -37, 'ป่าช้าเก่าทิศใต้'], [46, 30, 'ศาลาร้างตะวันออกเฉียงเหนือ'], [-30, 32, 'ลานเจดีย์ทิศเหนือ'],
+];
+export const SEALS = SEAL_SPOTS.slice(0, 3).map(([x, z]) => [x, z]);
+export const SEAL_ZONES = SEAL_SPOTS.map((x) => x[2]);
 export const CHEST_SPOTS = [
-  [-24, -2], [-16, 22], [-2, 10], [10, 6], [20, 24], [36, -4], [28, -24], [4, -25],
-  [-12, -22], [-36, -16], [-28, 24], [16, -18], [-6, -4], [26, 2], [-20, -14], [38, 14],
+  ...sp([[-24, -2], [-16, 22], [-2, 10], [10, 6], [20, 24], [36, -4], [28, -24], [4, -25],
+    [-12, -22], [-36, -16], [-28, 24], [16, -18], [-6, -4], [26, 2], [-20, -14], [38, 14]]),
+  [-50, -20], [30, 38], [54, 8], [-40, 22], [12, -38], [-18, 40],
 ];
-export const SPAWNS = [
+export const SPAWNS = sp([
   [-36, 0], [-24, 18], [-10, 12], [2, 18], [16, 14], [30, 16], [36, -8], [24, -20],
   [8, -22], [-8, -24], [-22, -16], [-4, 0],
-];
+]);
 
 // ---------------------------------------------------------------- collision
 export function resolve(p, r) {
@@ -221,14 +250,14 @@ export function buildWorld(scene, hi) {
   const sky = new THREE.CubeTextureLoader().setPath('tex/').load(['sky_px.jpg', 'sky_nx.jpg', 'sky_py.jpg', 'sky_ny.jpg', 'sky_pz.jpg', 'sky_nz.jpg']);
   sky.colorSpace = THREE.SRGBColorSpace;
   scene.background = sky; scene.backgroundIntensity = 1.6; world.sky = sky;
-  scene.fog = new THREE.FogExp2(0x2f2156, 0.014);
+  scene.fog = new THREE.FogExp2(0x2f2156, 0.02);
   const hemi = new THREE.HemisphereLight(0xb9a8ff, 0x3a2c3a, 1.55); scene.add(hemi);
   scene.add(new THREE.AmbientLight(0x6a5a90, 0.55));
   const moon = new THREE.DirectionalLight(0xe2d8ff, 2.6);
   moon.position.set(-30, 45, 25); moon.castShadow = hi;
   if (hi) {
     moon.shadow.mapSize.set(2048, 2048);
-    const sc = moon.shadow.camera; sc.left = -48; sc.right = 48; sc.top = 40; sc.bottom = -40; sc.far = 140;
+    const sc = moon.shadow.camera; sc.left = -66; sc.right = 66; sc.top = 56; sc.bottom = -56; sc.far = 180;
     moon.shadow.bias = -0.0008; moon.shadow.normalBias = 0.03;
   }
   scene.add(moon);
@@ -240,7 +269,7 @@ export function buildWorld(scene, hi) {
   // moon light shafts
   const shaftTex = canvasTex(64, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.3, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); const gx = g.createLinearGradient(0, 0, w, 0); gx.addColorStop(0, 'rgba(0,0,0,1)'); gx.addColorStop(0.5, 'rgba(0,0,0,0)'); gx.addColorStop(1, 'rgba(0,0,0,1)'); g.globalCompositeOperation = 'destination-out'; g.fillStyle = gx; g.fillRect(0, 0, w, h); });
   shaftTex.wrapS = shaftTex.wrapT = THREE.ClampToEdgeWrapping;
-  for (const [x, z, w] of [[-14, 2, 5], [8, -4, 7], [22, 14, 4], [-28, -12, 5]]) {
+  for (const [x, z, w] of [[-20, 3, 5], [12, -6, 7], [32, 20, 4], [-40, -17, 5], [-10, 30, 5]]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 30), new THREE.MeshBasicMaterial({ map: shaftTex, color: 0xb9a6ff, transparent: true, opacity: hi ? 0.16 : 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     m.position.set(x, 12, z); m.rotation.z = 0.45; m.rotation.y = -0.6; scene.add(m);
     world.updaters.push((t) => { m.material.opacity = (hi ? 0.14 : 0.09) + Math.sin(t * 0.4 + x) * 0.04; });
@@ -254,8 +283,8 @@ export function buildWorld(scene, hi) {
       g.fillRect(Math.random() * w, Math.random() * w, 2 + Math.random() * 5, 2 + Math.random() * 5);
     }
   }, 14);
-  const gtex = tex('grass.jpg'); gtex.repeat.set(26, 23);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 140), new THREE.MeshStandardMaterial({ map: gtex, color: 0x7d8c78, roughness: 1 }));
+  const gtex = tex('grass.jpg'); gtex.repeat.set(36, 30);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 200), new THREE.MeshStandardMaterial({ map: gtex, color: 0x7d8c78, roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   const tiles = canvasTex(512, 512, (g, w) => {
     g.fillStyle = '#3e3a44'; g.fillRect(0, 0, w, w);
@@ -269,7 +298,7 @@ export function buildWorld(scene, hi) {
   }, 4);
   const court = new THREE.Mesh(new THREE.PlaneGeometry(34, 26), new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.9, bumpMap: tex('brick_bump.jpg', false), bumpScale: 1.5 }));
   { const cb = TL.load('tex/brick_bump.jpg'); cb.wrapS = cb.wrapT = THREE.RepeatWrapping; cb.repeat.set(6, 5); court.material.bumpMap = cb; }
-  court.rotation.x = -Math.PI / 2; court.position.set(0, 0.02, -8); court.receiveShadow = true; scene.add(court);
+  court.rotation.x = -Math.PI / 2; court.position.set(0, 0.02, -8 * K); court.scale.set(K, K, 1); court.receiveShadow = true; scene.add(court);
 
   const bt = tex('brick.jpg'), bb = tex('brick_bump.jpg', false);
   const brick = new THREE.MeshStandardMaterial({ map: bt, bumpMap: bb, bumpScale: 2.2, color: 0xb89a8c, roughness: 0.95 });
@@ -294,11 +323,11 @@ export function buildWorld(scene, hi) {
   // far silhouettes
   const sil = new THREE.MeshBasicMaterial({ color: 0x120b22 });
   for (let i = 0; i < 70; i++) {
-    const a = Math.random() * Math.PI * 2, r = 55 + Math.random() * 25, h = 6 + Math.random() * 12;
+    const a = Math.random() * Math.PI * 2, r = 78 + Math.random() * 30, h = 6 + Math.random() * 12;
     const tr = new THREE.Mesh(new THREE.ConeGeometry(2 + Math.random() * 2, h, 6), sil);
     tr.position.set(Math.cos(a) * r, h / 2 - 0.5, Math.sin(a) * r * 0.85); scene.add(tr);
   }
-  for (const [x, z, h] of [[-62, -40, 26], [58, -46, 30], [-10, 62, 22]]) { // distant prang
+  for (const [x, z, h] of [[-86, -56, 26], [82, -62, 30], [-14, 86, 22]]) { // distant prang
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 4, h, 8), sil); p.position.set(x, h / 2, z); scene.add(p);
   }
 
@@ -334,20 +363,31 @@ export function buildWorld(scene, hi) {
   const merge = (a, b) => { const pa = [...a.attributes.position.array, ...b.attributes.position.array], ua = [...a.attributes.uv.array, ...b.attributes.uv.array], na = [...a.attributes.normal.array, ...b.attributes.normal.array]; const ia = [...a.index.array, ...b.index.array.map((v) => v + a.attributes.position.count)]; blade.setAttribute('position', new THREE.Float32BufferAttribute(pa, 3)); blade.setAttribute('uv', new THREE.Float32BufferAttribute(ua, 2)); blade.setAttribute('normal', new THREE.Float32BufferAttribute(na.map((v, k) => (k % 3 === 1 ? 1 : 0)), 3)); blade.setIndex(ia); };
   merge(bg, bg2);
   const bladeMat = new THREE.MeshStandardMaterial({ map: bladeTex(), alphaTest: 0.45, side: THREE.DoubleSide, color: 0xb8c8a8, roughness: 1 });
-  const tufts = new THREE.InstancedMesh(blade, bladeMat, hi ? 1800 : 600);
+  const tufts = new THREE.InstancedMesh(blade, bladeMat, hi ? 3200 : 1000);
   const dm = new THREE.Object3D();
   for (let i = 0; i < tufts.count; i++) {
-    let x, z; do { x = x0 + Math.random() * (x1 - x0); z = z0 + Math.random() * (z1 - z0); } while (!isFree(x, z) || (Math.abs(x) < 17 && z > -21 && z < 5));
+    let x, z; do { x = x0 + Math.random() * (x1 - x0); z = z0 + Math.random() * (z1 - z0); } while (!isFree(x, z) || (Math.abs(x) < 17 * K && z > -21 * K && z < 5 * K));
     dm.position.set(x, 0, z); dm.rotation.set(0, Math.random() * 3, 0); dm.scale.setScalar(0.45 + Math.random() * 0.6); dm.updateMatrix(); tufts.setMatrixAt(i, dm.matrix);
   }
   tufts.receiveShadow = true;
   scene.add(tufts);
+  // tall hiding grass (หญ้าคา): dense, taller than a dog
+  const tallMat = new THREE.MeshStandardMaterial({ map: bladeTex(), alphaTest: 0.4, side: THREE.DoubleSide, color: 0xa6b88c, roughness: 1 });
+  const perN = hi ? 70 : 40, tall = new THREE.InstancedMesh(blade, tallMat, HIDES.length * perN);
+  let ti = 0;
+  for (const [hx, hz, hr] of HIDES) for (let k = 0; k < perN; k++) {
+    const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * hr;
+    dm.position.set(hx + Math.cos(a) * d, 0, hz + Math.sin(a) * d); dm.rotation.set(0, Math.random() * 3, 0);
+    dm.scale.set(1.3 + Math.random() * 0.5, 1.9 + Math.random() * 0.7, 1.3 + Math.random() * 0.5); dm.updateMatrix(); tall.setMatrixAt(ti++, dm.matrix);
+  }
+  tall.castShadow = hi; tall.receiveShadow = true; scene.add(tall);
+  world.updaters.push((t) => { tall.rotation.z = Math.sin(t * 0.8) * 0.004; });
   // stone lanterns along the courtyard
-  for (const [x, z, lit] of [[-12, 4, true], [12, 6, false], [-18, -24, false], [24, 0, true], [0, 8.5, false]]) buildLantern(scene, x, z, lit, stone, world, hi);
+  for (const [x, z, lit] of [[-17, 6, true], [17, 9, false], [-26, -35, false], [30, -4, true], [0, 12.5, false], [-46, 2, true], [40, -26, false]]) buildLantern(scene, x, z, lit, stone, world, hi);
 
   // seals
   const runeTex = runeTexture();
-  SEALS.forEach(([x, z], i) => world.seals.push(buildSeal(scene, x, z, i, runeTex, stone, gold)));
+  world.buildSeals = (list) => list.map(([x, z], i) => buildSeal(scene, x, z, i, runeTex, stone, gold));
 
   // floating spirit motes
   const N = hi ? 500 : 200, pg = new THREE.BufferGeometry(), pp = new Float32Array(N * 3), pv = [];
@@ -512,9 +552,11 @@ function buildSeal(scene, x, z, i, runeTex, stone, gold) {
   const beamMat = new THREE.MeshBasicMaterial({ color: 0x9a5cff, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.3, 16, 16, 1, true), beamMat); beam.position.y = 8; g.add(beam);
   const light = new THREE.PointLight(0x9a5cff, 5, 9, 1.8); light.position.y = 2.2; g.add(light);
+  setTimeout(() => {}, 0);
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false });
   const ring = new THREE.Mesh(new THREE.RingGeometry(2.0, 2.2, 48, 1, 0, 0.001), ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.34; g.add(ring);
-  const seal = { x, z, i, progress: 0, open: false, occupant: null, lastShown: -1, group: g, pulse: 0 };
+  const seal = { x, z, i, progress: 0, open: false, occupant: null, lastShown: -1, group: g, pulse: 0, found: true };
+  seal.setFound = (f) => { if (seal.found === f) return; seal.found = f; beam.visible = f; light.distance = f ? 9 : 5; };
   seal.setProgress = (p) => {
     const q = Math.round(p * 60) / 60;
     if (q === seal.lastShown) return; seal.lastShown = q;

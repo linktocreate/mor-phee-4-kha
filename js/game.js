@@ -5,8 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { makeDog, makeGhost } from './models.js';
-import { buildWorld, buildChest, resolve, los, SEAL_ZONES, BOUNDS, BOXES, CIRCLES } from './world.js';
-import { createSim, CFG, ROLES, ITEMS, ITEM_DESC, CHATS, GHOST_INFO, ctxTargetFor, speedOf, dist, angLerp } from './sim.js';
+import { buildWorld, buildChest, resolve, los, BOUNDS, BOXES, CIRCLES, runeTexture } from './world.js';
+import { createSim, CFG, ROLES, ITEMS, ITEM_DESC, CHATS, GHOST_INFO, GHOSTS, ctxTargetFor, speedOf, dist, angLerp } from './sim.js';
 import { myId, createRoom, joinRoom, room as openRoom } from './net.js';
 
 const $ = (id) => document.getElementById(id);
@@ -206,7 +206,7 @@ function buildMatch(setup) {
   scene = new THREE.Scene();
   if (composer) composer.passes[0].scene = scene;
   world = buildWorld(scene, quality === 'hi');
-  R = { dogs: [], ghost: null, chests: [], seals: world.seals, prevPhase: '', beatT: 0, spectate: -1 };
+  R = { dogs: [], ghost: null, chests: [], seals: world.buildSeals(setup.seals), prevPhase: '', beatT: 0, spectate: -1 };
   for (const d of setup.dogs) {
     const model = makeDog(ROLES[d.role].look); scene.add(model.root);
     const mine = d.id === ME;
@@ -222,16 +222,20 @@ function buildMatch(setup) {
     aura.position.y = 0.8; model.root.add(aura);
     R.dogs.push({ model, ringM, label, hpb, bubble, aura, auraT: 0, hpKey: '', rx: null, rz: 0, rh: 0, lastAc: 0 });
   }
-  const gm = makeGhost(); scene.add(gm.root);
+  const gm = makeGhost(setup.ghost.type ?? 0); scene.add(gm.root);
   const marker = labelSprite('ผี', '#ff8a96'); marker.position.y = 3.3; marker.visible = false; gm.root.add(marker);
   const tele = new THREE.Mesh(new THREE.CircleGeometry(CFG.G_RANGE + 0.35, 28, -Math.PI / 2 - 1.47, 2.94), new THREE.MeshBasicMaterial({ color: 0xff2a40, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
   tele.rotation.x = -Math.PI / 2; tele.position.y = 0.07; tele.visible = false;
   const teleG = new THREE.Group(); teleG.add(tele); scene.add(teleG);
+  const redM = () => new THREE.MeshBasicMaterial({ color: 0xff2a40, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide });
+  const teleLine = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 6.5), redM()); teleLine.rotation.x = -Math.PI / 2; teleLine.position.set(0, 0.07, 3.25); teleLine.visible = false; teleG.add(teleLine);
+  const teleSlam = new THREE.Mesh(new THREE.CircleGeometry(4.5, 40), redM()); teleSlam.rotation.x = -Math.PI / 2; teleSlam.position.y = 0.06; teleSlam.visible = false; teleG.add(teleSlam);
+  const rt = runeTexture(); const traps = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshBasicMaterial({ map: rt, color: 0xd8c070, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending })); m.rotation.x = -Math.PI / 2; m.position.y = 0.08; m.visible = false; scene.add(m); return m; });
   const stars = new THREE.Group(); stars.position.y = 3.15; gm.root.add(stars);
   for (let i = 0; i < 5; i++) { const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.11), new THREE.MeshBasicMaterial({ color: 0xffe27a })); st.position.set(Math.cos(i / 5 * 6.28) * 0.45, 0, Math.sin(i / 5 * 6.28) * 0.45); stars.add(st); }
   stars.visible = false;
   const ghb = hpBarSprite(); ghb.scale.set(1.8, 0.24, 1); ghb.position.y = 3.6; gm.root.add(ghb); ghb.visible = false;
-  R.ghost = { model: gm, marker, tele, teleG, stars, hpb: ghb, hpKey: '', rx: null, rz: 0, rh: 0, lastAc: 0 };
+  R.ghost = { model: gm, marker, tele, teleLine, teleSlam, teleG, traps, stars, hpb: ghb, hpKey: '', rx: null, rz: 0, rh: 0, lastAc: 0, fade: 1 };
   const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.9, 4), new THREE.MeshBasicMaterial({ color: 0xffd27a })); arrow.rotation.x = Math.PI; arrow.visible = false; scene.add(arrow);
   R.arrow = arrow; R.shake = 0;
   setup.chests.forEach(([x, z, rot]) => { const c = buildChest(scene, x, z); c.group.rotation.y = rot; R.chests.push(c); });
@@ -248,8 +252,8 @@ function makeView(setup) {
   return {
     phase: 'prep', prepT: CFG.PREP, time: CFG.MATCH, revealT: 0, ended: false, result: null,
     dogs: setup.dogs.map((d, i) => ({ idx: i, id: d.id, name: d.name, role: d.role, x: 0, z: 0, h: 0, sp: 0, hp: ROLES[d.role].hp, maxHp: ROLES[d.role].hp, state: 'alive', chan: null, downT: 0, revProg: 0, item: null, cd: { atk: 0, bark: 0, dodge: 0, skill: 0 }, an: '', ad: 0, ac: 0, slowT: 0, boostT: 0, selfRevUsed: false, chestProg: 0, ctl: 'remote' })),
-    ghost: { id: setup.ghost.id, name: setup.ghost.name, x: 0, z: 0, h: 0, sp: 0, hp: CFG.GHOST_HP, stunT: 0, dashT: 0, windT: 0, dead: false, cd: { atk: 0, dash: 0, scream: 0 }, an: '', ad: 0, ac: 0 },
-    seals: R.seals.map((s) => ({ x: s.x, z: s.z, i: s.i, progress: 0, open: false, occ: null })),
+    ghost: { id: setup.ghost.id, name: setup.ghost.name, type: setup.ghost.type ?? 0, maxHp: GHOSTS[setup.ghost.type ?? 0].hp, invisT: 0, phaseT: 0, windKind: 'atk', traps: [], seeT: 0, x: 0, z: 0, h: 0, sp: 0, hp: GHOSTS[setup.ghost.type ?? 0].hp, stunT: 0, dashT: 0, windT: 0, dead: false, cd: { atk: 0, dash: 0, scream: 0 }, an: '', ad: 0, ac: 0 },
+    seals: setup.seals.map(([x, z, zone], i) => ({ x, z, i, zone, progress: 0, open: false, occ: null, fd: false, fg: false })),
     chests: setup.chests.map(([x, z]) => ({ x, z, opened: false, lid: false })),
     pred: null, got: false,
   };
@@ -265,13 +269,14 @@ function applySnap(sn) {
     d.hp = a[4]; d.state = a[5]; d.chan = a[6] ? { kind: a[6] } : null; d.downT = a[7]; d.revProg = a[8]; d.item = a[9] || null;
     d.cd.atk = a[10]; d.cd.bark = a[11]; d.cd.dodge = a[12]; d.cd.skill = a[13]; d.an = a[14]; d.ad = a[15]; d.ac = a[16];
     d.slowT = a[17] ? 1 : 0; d.boostT = a[18] ? 1 : 0; d.selfRevUsed = !!a[19]; d.chestProg = a[20]; d.ctl = a[21] ? 'bot' : 'remote';
-    const fl = a[22] || 0; d.shieldT = fl & 1 ? 1 : 0; d.charmT = fl & 2 ? 1 : 0; d.invulT = fl & 4 ? 1 : 0;
+    const fl = a[22] || 0; d.shieldT = fl & 1 ? 1 : 0; d.charmT = fl & 2 ? 1 : 0; d.invulT = fl & 4 ? 1 : 0; d.hidden = !!(fl & 8); d.seenT = fl & 16 ? 1 : 0;
   });
   const g = V.ghost, a = sn.g, mineG = g.id === ME;
   if (!mineG || !V.got) { g.x = a[0]; g.z = a[1]; g.h = a[2]; }
   if (!mineG) g.sp = a[3];
   g.hp = a[4]; g.stunT = a[5]; g.dashT = a[6]; g.windT = a[7]; g.dead = !!a[8]; g.cd.atk = a[9]; g.cd.dash = a[10]; g.cd.scream = a[11]; g.an = a[12]; g.ad = a[13]; g.ac = a[14];
-  sn.s.forEach((x, i) => { const s = V.seals[i]; s.progress = x[0]; s.open = !!x[1]; s.occ = x[2] < 0 ? null : x[2]; s.n = x[3] || 0; });
+  g.invisT = a[16] || 0; g.phaseT = a[17] || 0; g.windKind = a[18] || 'atk'; g.traps = (a[19] || []).map(([x, z]) => ({ x, z })); g.seeT = a[20] || 0;
+  sn.s.forEach((x, i) => { const s = V.seals[i]; s.progress = x[0]; s.open = !!x[1]; s.occ = x[2] < 0 ? null : x[2]; s.n = x[3] || 0; s.fd = !!((x[4] || 0) & 1); s.fg = !!((x[4] || 0) & 2); });
   sn.c.forEach((x, i) => { V.chests[i].opened = !!x[0]; V.chests[i].lid = !!x[1]; });
   for (const e of sn.ev || []) if (e.i > net.lastEv) { net.lastEv = e.i; handleEvent(e); }
   V.got = true;
@@ -281,6 +286,7 @@ function applySnap(sn) {
 function nameOf(idx) { const s = state(); const d = s?.dogs[idx]; if (!d) return '?'; return d.id === ME ? 'คุณ' : d.name; }
 function fmt(t) { return t.replace(/@(\d+)/g, (_, i) => nameOf(+i)); }
 function myPos() { const s = state(); if (!s) return null; if (amGhost()) return s.ghost; return myDog(); }
+const s0 = () => state();
 function handleEvent(e) {
   const me = myPos(), mi = myDog()?.idx;
   const near = (x, z) => (x == null || !me ? 1 : Math.max(0, 1 - Math.hypot(me.x - x, me.z - z) / 20));
@@ -301,9 +307,10 @@ function handleEvent(e) {
       break;
     }
     case 'heal': { const d = state().dogs[e.d]; if (d) { floatText(d.x, 1.9, d.z, '+1 พลัง', '#8dffb0', e.d === mi); burst(d.x, d.z, 0x8dffb0, 26, 0.6, 2.2); const v = R.dogs[e.d]; v.auraT = 1.2; } if (e.d === mi) SFX.heal(); break; }
-    case 'float': if (e.to == null || e.to === mi) floatText(e.x, e.y, e.z, e.t, e.c); break;
+    case 'float': if (e.to == null || e.to === mi || (e.to === -1 && amGhost())) floatText(e.x, e.y, e.z, e.t, e.c); break;
     case 'slow': if (e.d === mi) feed('ผีกรีดร้อง! ความเร็วลดลง 3 วิ'); break;
     case 'sealOpen': R.seals[e.s].setOpen(); break;
+    case 'found': if (!amGhost()) { banner(`พบจุดอาคม ${s0().seals.filter((x) => x.fd).length}/3`, 1.6); SFX.chime(0.15); } break;
     case 'loot': if (e.d === mi) showLoot(e); break;
     case 'end': showResult(); break;
   }
@@ -328,12 +335,13 @@ function answerLoot(swap) {
 }
 function configureButtons() {
   const g = amGhost();
-  $('skillName').textContent = g ? 'พุ่ง' : ROLES[myDog()?.role ?? 0].skill;
-  $('barkName').textContent = g ? 'กรีดร้อง' : 'เห่า'; $('barkSub').textContent = g ? 'หมาช้าลง' : 'ผีชะงัก';
+  const GT = GHOSTS[state().ghost.type ?? 0];
+  $('skillName').textContent = g ? GT.s1 : ROLES[myDog()?.role ?? 0].skill;
+  $('barkName').textContent = g ? GT.s2 : 'เห่า'; $('barkSub').textContent = g ? 'สกิล 2' : 'ผีชะงัก';
   for (const id of ['bDodge', 'bItem']) $(id).style.display = g ? 'none' : 'flex';
   $('vig').style.display = g ? 'none' : 'block';
   const me = myDog();
-  $('meName').textContent = g ? GHOST_INFO.name : ROLES[me.role].name;
+  $('meName').textContent = g ? GT.name : ROLES[me.role].name;
   $('meRole').textContent = g ? 'ฝ่ายผี' : ROLES[me.role].breed;
   $('gbar').style.display = g ? 'block' : 'none';
   $('feed').innerHTML = '';
@@ -354,7 +362,7 @@ function updateHud(dt) {
   const atkLbl = g ? 'โจมตี' : s.phase === 'fight' ? 'กัด!' : 'ไล่ผี';
   const ab = $('bAtk'); if (ab.dataset.l !== atkLbl) { ab.dataset.l = atkLbl; ab.querySelector('span').textContent = atkLbl; ab.classList.toggle('empower', atkLbl === 'กัด!'); ab.classList.toggle('ward', atkLbl === 'ไล่ผี'); }
   if (g) {
-    cdStyle('bAtk', s.ghost.cd.atk, CFG.G_ATK_CD); cdStyle('bSkill', s.ghost.cd.dash, CFG.DASH_CD); cdStyle('bBark', s.ghost.cd.scream, CFG.SCREAM_CD);
+    cdStyle('bAtk', s.ghost.cd.atk, CFG.G_ATK_CD); cdStyle('bSkill', s.ghost.cd.dash, GHOSTS[s.ghost.type].c1); cdStyle('bBark', s.ghost.cd.scream, GHOSTS[s.ghost.type].c2);
     $('ctx').style.display = 'none'; $('down').style.display = 'none';
   } else {
     cdStyle('bAtk', me.cd.atk, CFG.ATK_CD); cdStyle('bBark', me.cd.bark, CFG.BARK_CD); cdStyle('bDodge', me.cd.dodge, CFG.DODGE_CD); cdStyle('bSkill', me.cd.skill, ROLES[me.role].cd);
@@ -376,10 +384,11 @@ function updateHud(dt) {
   $('team').style.display = TUT.on ? 'none' : 'block';
   $('timer').classList.toggle('warn', s.time <= 60);
   const n = s.seals.filter((x) => x.open).length;
-  $('seals').textContent = s.phase === 'fight' ? (g ? 'อาคมกลับคืน! เอาตัวรอดจนหมดเวลา' : 'สู้กลับ! ปราบผีให้ได้') : `ฟื้นพลังอาคม ${n} / 3`;
+  const known = s.seals.filter((x) => (g ? x.fg : x.fd)).length;
+  $('seals').textContent = s.phase === 'fight' ? (g ? 'อาคมกลับคืน! เอาตัวรอดจนหมดเวลา' : 'สู้กลับ! ปราบผีให้ได้') : `ฟื้นพลังอาคม ${n}/3 · ${g ? 'รู้ตำแหน่ง' : 'ค้นพบ'} ${known}/3`;
   $('gbar').style.display = s.phase === 'fight' || g ? 'block' : 'none';
-  $('gbar').firstChild.style.width = (s.ghost.hp / CFG.GHOST_HP * 100) + '%';
-  if (g) $('meHp').innerHTML = `<span class="small">พลัง ${Math.ceil(s.ghost.hp)} / ${CFG.GHOST_HP}${s.phase === 'fight' ? '' : ' · หมายังทำร้ายไม่ได้'}</span>`;
+  $('gbar').firstChild.style.width = (s.ghost.hp / s.ghost.maxHp * 100) + '%';
+  if (g) $('meHp').innerHTML = `<span class="small">พลัง ${Math.ceil(s.ghost.hp)} / ${s.ghost.maxHp}${s.ghost.invisT > 0 ? ' · หายตัว' : ''}${s.ghost.phaseT > 0 ? ' · ทะลุกำแพง' : ''}${s.ghost.traps?.length ? ` · กับดัก ${s.ghost.traps.length}/2` : ''}${s.phase === 'fight' ? '' : ' · หมายังทำร้ายไม่ได้'}</span>`;
   else $('meHp').innerHTML = '<span class="lbl">พลังชีวิต</span>' + Array.from({ length: me.maxHp }, (_, i) => `<i class="${i < me.hp ? '' : 'off'}"></i>`).join('');
   const it = g ? null : me.item; $('itemName').textContent = it ? ITEMS[it] : 'ว่าง'; $('bItem').style.opacity = it ? 1 : 0.5;
   $('team').innerHTML = '';
@@ -399,11 +408,11 @@ function drawMini() {
   mg.fillStyle = '#7a6658'; for (const [cx, cz, hw, hd] of BOXES) mg.fillRect(X(cx - hw), Z(cz - hd), hw * 2 * sx, hd * 2 * sz);
   mg.fillStyle = '#2a3a2a'; for (const [x, z, r] of CIRCLES) { mg.beginPath(); mg.arc(X(x), Z(z), Math.max(2, r * sx), 0, 7); mg.fill(); }
   mg.font = 'bold 13px Kanit, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle';
-  for (const x of s.seals) { mg.fillStyle = x.open ? '#e0b45a' : '#9a5cff'; mg.beginPath(); mg.arc(X(x.x), Z(x.z), 9, 0, 7); mg.fill(); mg.fillStyle = '#140b22'; mg.fillText(String(x.i + 1), X(x.x), Z(x.z) + 1); }
+  for (const x of s.seals) { if (!(x.open || (amGhost() ? x.fg : x.fd))) continue; mg.fillStyle = x.open ? '#e0b45a' : '#9a5cff'; mg.beginPath(); mg.arc(X(x.x), Z(x.z), 9, 0, 7); mg.fill(); mg.fillStyle = '#140b22'; mg.fillText(String(x.i + 1), X(x.x), Z(x.z) + 1); }
   const g = amGhost(), me = myDog();
   for (const d of s.dogs) {
     if (d.id === ME || d.state === 'out') continue;
-    const show = g ? d.chan?.kind === 'seal' || s.revealT > 0 : ROLES[me.role].id === 'detective';
+    const show = g ? d.chan?.kind === 'seal' || s.revealT > 0 || d.seenT > 0 : ROLES[me.role].id === 'detective';
     if (show) { mg.fillStyle = g ? '#ff9aa4' : d.state === 'down' ? '#ff9aa4' : '#9fe6ff'; mg.beginPath(); mg.arc(X(d.x), Z(d.z), 4, 0, 7); mg.fill(); }
   }
   if (!g && s.revealT > 0 && !s.ghost.dead) { mg.fillStyle = '#ff5a6a'; mg.beginPath(); mg.arc(X(s.ghost.x), Z(s.ghost.z), 6, 0, 7); mg.fill(); }
@@ -483,7 +492,8 @@ function localPress(k) {
   if (SES.mode !== 'client' || !V?.pred) return;
   const p = V.pred, g = amGhost();
   if (!g && k === 'dodge') { const me = myDog(); if (me.state === 'alive' && me.cd.dodge <= 0 && !p.dodgeT) { const a = input.dd ?? p.h; p.dodgeT = 0.26; p.dx = Math.sin(a); p.dz = Math.cos(a); p.h = a; } }
-  if (g && k === 'skill' && V.ghost.cd.dash <= 0 && V.ghost.stunT <= 0) { const m = moveDir(); const a = m ? Math.atan2(m.x, m.z) : p.h; p.dashT = 0.5; p.dx = Math.sin(a); p.dz = Math.cos(a); p.h = a; }
+  if (g && k === 'bark' && V.ghost.type === 1 && V.ghost.cd.scream <= 0) p.phaseT = 4;
+  if (g && k === 'skill' && V.ghost.type === 0 && V.ghost.cd.dash <= 0 && V.ghost.stunT <= 0) { const m = moveDir(); const a = m ? Math.atan2(m.x, m.z) : p.h; p.dashT = 0.5; p.dx = Math.sin(a); p.dz = Math.cos(a); p.h = a; }
 }
 function predict(dt) {
   const p = V.pred, g = amGhost(), m = moveDir();
@@ -492,8 +502,8 @@ function predict(dt) {
     const gh = V.ghost;
     if (p.dashT > 0) { p.dashT -= dt; p.x += p.dx * 15 * dt; p.z += p.dz * 15 * dt; sp = 15; }
     else if (gh.stunT > 0 || gh.windT > 0 || gh.dead) sp = 0;
-    else if (m) { sp = CFG.RUN * CFG.GHOST_K * (m.mag > 0.8 ? 1 : 0.65); p.x += m.x * sp * dt; p.z += m.z * sp * dt; p.h = angLerp(p.h, Math.atan2(m.x, m.z), 1 - Math.exp(-dt * 10)); }
-    resolve(p, 0.7);
+    else if (m) { sp = CFG.RUN * GHOSTS[gh.type].spd * (m.mag > 0.8 ? 1 : 0.65); p.x += m.x * sp * dt; p.z += m.z * sp * dt; p.h = angLerp(p.h, Math.atan2(m.x, m.z), 1 - Math.exp(-dt * 10)); }
+    if (p.phaseT > 0) { p.phaseT -= dt; p.x = Math.max(BOUNDS.x0 + 1.2, Math.min(BOUNDS.x1 - 1.2, p.x)); p.z = Math.max(BOUNDS.z0 + 1.2, Math.min(BOUNDS.z1 - 1.2, p.z)); } else resolve(p, 0.7);
     gh.x = p.x; gh.z = p.z; gh.h = p.h; gh.sp = sp;
   } else {
     const me = myDog();
@@ -542,7 +552,8 @@ function step(dt) {
     }
     R.prevPhase = s.phase;
   }
-  s.seals.forEach((x, i) => { const v = R.seals[i]; v.progress = x.progress; v.occupant = x.occ != null; if (x.open && !v.open) { v.open = true; v.setOpen(); } v.setProgress(x.progress); v.update(performance.now() / 1000, dt); });
+  const gSide = amGhost();
+  s.seals.forEach((x, i) => { const v = R.seals[i]; v.setFound(x.open || (gSide ? x.fg : x.fd)); v.progress = x.progress; v.occupant = x.occ != null; if (x.open && !v.open) { v.open = true; v.setOpen(); } v.setProgress(x.progress); v.update(performance.now() / 1000, dt); });
   s.chests.forEach((c, i) => { const v = R.chests[i]; if (c.lid) v.lid.rotation.x = -1.9; v.glow.visible = !c.opened; });
   const smooth = SES.mode === 'client' ? 1 - Math.exp(-dt * 12) : 1;
   s.dogs.forEach((d, i) => {
@@ -554,7 +565,8 @@ function step(dt) {
     // floating hp bar, shield bubble, heal aura
     const key = `${d.hp}/${d.maxHp}/${d.state}`;
     if (v.hpKey !== key) { v.hpKey = key; const fr = d.state === 'alive' ? d.hp / d.maxHp : d.state === 'down' ? 0 : 0; v.hpb.userData.draw(fr, d.hp <= 1 ? '#ff5a6a' : mine ? '#ffd27a' : '#7fe08a', d.maxHp); }
-    v.hpb.visible = d.state === 'alive';
+    const hideFromMe = amGhost() && d.hidden;
+    v.hpb.visible = d.state === 'alive' && !hideFromMe; if (v.label) v.label.visible = !hideFromMe;
     v.bubble.visible = d.state === 'alive' && (d.shieldT > 0 || d.charmT > 0);
     if (v.bubble.visible) { v.bubble.material.color.set(d.shieldT > 0 ? 0x9fe6ff : 0xffd27a); v.bubble.material.opacity = 0.18 + Math.sin(performance.now() / 150) * 0.06; }
     v.auraT = Math.max(0, v.auraT - dt); v.aura.material.opacity = Math.min(0.45, v.auraT * 0.5); v.aura.rotation.y += dt * 3;
@@ -573,11 +585,21 @@ function step(dt) {
   gv.model.update(dt, { speed: g.sp, stunned: g.stunT > 0, dashing: g.dashT > 0, shield: s.phase !== 'fight', dead: g.dead });
   gv.marker.visible = s.revealT > 0 && !g.dead && !gMine;
   // attack telegraph (red fan on the ground while the ghost winds up)
-  gv.tele.visible = g.windT > 0 && !g.dead; gv.teleG.position.set(gv.rx, 0, gv.rz); gv.teleG.rotation.y = gv.rh;
+  const wk = g.windT > 0 && !g.dead ? g.windKind || 'atk' : '';
+  gv.tele.visible = wk === 'atk'; gv.teleLine.visible = wk === 'line'; gv.teleSlam.visible = wk === 'slam';
+  gv.teleG.position.set(gv.rx, 0, gv.rz); gv.teleG.rotation.y = gv.rh;
+  for (const m of [gv.teleLine, gv.teleSlam]) if (m.visible) m.material.opacity = 0.3 + Math.sin(performance.now() / 60) * 0.15;
+  // invisibility: dogs cannot see a vanished ghost unless revealed or very close
+  const meP = myPos(), closeG = meP && !gMine ? dist(meP, g) < 3 : true;
+  const fadeT = g.invisT > 0 ? (gMine ? 0.35 : s.revealT > 0 || closeG ? 0.25 : 0) : 1;
+  gv.fade += (fadeT - gv.fade) * Math.min(1, dt * 6); gv.model.setFade(gv.fade); gv.model.root.visible = gv.fade > 0.02 || g.dead;
+  if (g.invisT > 0 && !gMine && fadeT === 0) { gv.tele.visible = gv.teleLine.visible = gv.teleSlam.visible = false; }
+  (g.traps || []).forEach((t, i) => { const m = gv.traps[i]; const show = gMine || (meP && dist(meP, t) < 3); m.visible = show; m.position.x = t.x; m.position.z = t.z; m.rotation.z += dt; m.material.opacity = gMine ? 0.75 : 0.35; });
+  for (let i = (g.traps || []).length; i < 2; i++) gv.traps[i].visible = false;
   if (gv.tele.visible) { gv.tele.material.opacity = 0.35 + Math.sin(performance.now() / 60) * 0.15; }
   gv.stars.visible = g.stunT > 0 && !g.dead; gv.stars.rotation.y += dt * 5;
-  gv.hpb.visible = s.phase === 'fight' && !g.dead;
-  const gk = Math.round(g.hp); if (gv.hpKey !== gk) { gv.hpKey = gk; gv.hpb.userData.draw(g.hp / CFG.GHOST_HP, '#c9a0ff'); }
+  gv.hpb.visible = s.phase === 'fight' && !g.dead && gv.fade > 0.5;
+  const gk = Math.round(g.hp); if (gv.hpKey !== gk) { gv.hpKey = gk; gv.hpb.userData.draw(g.hp / g.maxHp, '#c9a0ff'); }
   updateFx(dt);
   updateCamera(dt);
   // danger cue for dogs
@@ -587,6 +609,7 @@ function step(dt) {
     const low = me.state === 'alive' && me.hp === 1;
     $('vig').style.opacity = Math.max(danger * 0.75, low ? 0.35 + Math.sin(performance.now() / 200) * 0.15 : 0).toFixed(2);
     $('lowhp').style.display = low && s.phase !== 'prep' ? 'block' : 'none';
+    $('hideTag').style.display = me.hidden ? 'block' : 'none';
     $('heart').style.opacity = danger > 0.1 ? Math.min(1, danger * 1.6).toFixed(2) : 0;
     R.beatT -= dt;
     if (danger > 0.1 && R.beatT <= 0) {
@@ -636,16 +659,16 @@ function enterHud() {
 }
 function startSolo() {
   SES.mode = 'solo'; initRenderer();
-  const seat = { id: ME, name: 'คุณ', side: SES.side, role: SES.role, ctl: AUTO ? 'bot' : 'local' };
+  const seat = { id: ME, name: 'คุณ', side: SES.side, role: SES.role, gtype: SES.gtype || 0, ctl: AUTO ? 'bot' : 'local' };
   SIM = createSim({ seats: [seat], diff: SES.diff, auto: AUTO }); V = null; net.lastEv = 0;
-  if (SES.side === 'ghost') SIM.ghost.name = 'คุณ';
+
   buildMatch(SIM.setup());
   enterHud();
   if (!AUTO) feed(SES.side === 'ghost' ? 'คุณคือผี: ขวางไม่ให้หมาฟื้นพลังอาคม แล้วเอาตัวรอดจนหมดเวลา' : `ไอเทมเริ่มต้นของคุณ: ${ITEMS[myDog().item]}`);
 }
 function startHostMatch() {
   SES.mode = 'host'; initRenderer();
-  const seats = Object.values(SES.players).map((p) => ({ id: p.id, name: p.name, side: p.side, role: p.role, ctl: p.id === ME ? 'local' : 'remote' }));
+  const seats = Object.values(SES.players).map((p) => ({ id: p.id, name: p.name, side: p.side, role: p.role, gtype: p.gtype || 0, ctl: p.id === ME ? 'local' : 'remote' }));
   SIM = createSim({ seats, diff: SES.diff }); V = null; net.lastEv = 0; net.snapAt = 0;
   for (const d of SIM.dogs) d.lastIn = 0; SIM.ghost.lastIn = 0;
   const setup = SIM.setup();
@@ -719,20 +742,20 @@ function pkInit() {
 function pkSetModel(idx) {
   pkInit();
   if (PK.model) { PK.holder.remove(PK.model.root); PK.model.root.traverse((o) => { o.geometry?.dispose(); }); }
-  PK.idx = idx; PK.ghost = idx === 6;
-  PK.model = PK.ghost ? makeGhost() : makeDog(ROLES[idx].look);
+  PK.idx = idx; PK.ghost = idx >= 6;
+  PK.model = PK.ghost ? makeGhost(idx - 6) : makeDog(ROLES[idx].look);
   PK.holder.add(PK.model.root); PK.holder.rotation.y = -0.5; PK.actT = 0;
   PK.model.play(PK.ghost ? 'scream' : 'skill', PK.ghost ? 0.9 : 0.6);
-  if (PK.ghost) { PK.cam.position.set(0, 2.1, 6.4); PK.cam.lookAt(0, 1.7, 0); } else { PK.cam.position.set(0, 0.95, 2.5); PK.cam.lookAt(0, 0.38, 0); }
+  if (PK.ghost) { const tall = idx === 9; PK.cam.position.set(0, tall ? 2.8 : 2.1, tall ? 8.4 : 6.4); PK.cam.lookAt(0, tall ? 2.3 : 1.7, 0); } else { PK.cam.position.set(0, 0.95, 2.5); PK.cam.lookAt(0, 0.38, 0); }
 }
 function pkThumbs() {
   if (PK.thumbs) return PK.thumbs;
   pkInit(); PK.thumbs = [];
   PK.r.setSize(160, 110, false); PK.cam.aspect = 160 / 110; PK.cam.updateProjectionMatrix();
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 10; i++) {
     pkSetModel(i); PK.holder.rotation.y = -0.7;
-    for (let k = 0; k < 40; k++) PK.model.update(1 / 60, i === 6 ? { speed: 0, shield: false } : { speed: 0, mode: 'move' });
-    if (i === 6) { PK.cam.position.set(0, 2.5, 3.2); PK.cam.lookAt(0, 2.3, 0); } else { PK.cam.position.set(0.3, 0.85, 1.6); PK.cam.lookAt(0, 0.62, 0); }
+    for (let k = 0; k < 40; k++) PK.model.update(1 / 60, i >= 6 ? { speed: 0, shield: false } : { speed: 0, mode: 'move' });
+    if (i >= 6) { const hy = i === 9 ? 3.5 : 2.3; PK.cam.position.set(0, hy + 0.2, i === 9 ? 3.6 : 3.2); PK.cam.lookAt(0, hy, 0); } else { PK.cam.position.set(0.3, 0.85, 1.6); PK.cam.lookAt(0, 0.62, 0); }
     PK.r.render(PK.scene, PK.cam); PK.thumbs.push(PK.canvas.toDataURL('image/png'));
   }
   return PK.thumbs;
@@ -763,14 +786,15 @@ function pkDetails(el, idx) {
   const h = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; el.append(e); return e; };
   const bars = (rows) => { const b = h('div', 'bars'); for (const [k, v, lbl] of rows) { b.append(Object.assign(document.createElement('span'), { textContent: k })); const i = document.createElement('i'); const f = document.createElement('b'); f.style.width = pct(Math.min(1, v)); i.append(f); b.append(i, Object.assign(document.createElement('span'), { textContent: lbl })); } };
   const sk = (title, txt) => { const d = h('div', 'sk'); d.append(Object.assign(document.createElement('b'), { textContent: title + ' ' }), txt); };
-  if (idx === 6) {
-    h('h3', '', GHOST_INFO.name); h('div', 'br', 'ฝ่ายผี · ผู้เล่น 1 คน');
-    bars([['พลัง', 1, String(CFG.GHOST_HP)], ['ความเร็ว', 1.1 / 1.15, '110%'], ['ระยะตี', 0.8, `${CFG.G_RANGE} ม.`]]);
-    sk('โจมตี:', 'ชูมือ 0.45 วิ แล้วตีทุกตัวด้านหน้า (หมาเห็นพัดแดงเตือน)');
-    sk(`พุ่ง (${CFG.DASH_CD} วิ):`, 'พุ่งไปข้างหน้าเร็ว ชนหมาตัวแรกที่เจอ');
-    sk(`กรีดร้อง (${CFG.SCREAM_CD} วิ):`, 'หมาในระยะ 9 ม. ช้าลง 30% 3 วิ และหลุดจากจุดอาคม');
-    sk('ร่างวิญญาณ:', 'หมาทำร้ายไม่ได้ จนกว่าจะฟื้นพลังอาคมครบ 3 จุด');
-    h('div', 'tip', 'ชนะเมื่อหมดเวลา หรือไม่เหลือหมาที่เล่นต่อได้ · ไปเฝ้าจุดอาคมที่ใกล้เสร็จ และกรีดร้องตอนหมารวมกลุ่ม');
+  if (idx >= 6) {
+    const G = GHOSTS[idx - 6];
+    h('h3', '', G.name); h('div', 'br', 'ฝ่ายผี · ผู้เล่น 1 คน');
+    bars([['พลัง', G.hp / 170, String(G.hp)], ['ความเร็ว', G.spd / 1.15, `${Math.round(G.spd * 100)}%`], ['ท่าตี', 0.45 / G.wind, `ชูมือ ${G.wind} วิ`]]);
+    sk('โจมตี:', 'ชูมือแล้วตีทุกตัวด้านหน้า (หมาเห็นพัดแดงเตือน)');
+    sk(`${G.s1} (${G.c1} วิ):`, G.s1d);
+    sk(`${G.s2} (${G.c2} วิ):`, G.s2d);
+    sk('จุดอ่อน:', G.weak);
+    h('div', 'tip', `${G.tip} · ชนะเมื่อหมดเวลา หรือไม่เหลือหมาที่เล่นต่อได้`);
     return;
   }
   const r = ROLES[idx];
@@ -792,13 +816,13 @@ function renderPicker(id, opts) {
   pv.append(PK.canvas); const tag = document.createElement('span'); tag.className = 'tagl'; pv.append(tag);
   const sel = opts.selected;
   if (PK.idx !== sel || !PK.model) pkSetModel(sel);
-  tag.textContent = sel === 6 ? 'ฝ่ายผี' : 'ฝ่ายหมา';
+  tag.textContent = sel >= 6 ? 'ฝ่ายผี' : 'ฝ่ายหมา';
   pkDetails(pd, sel);
-  for (let i = 0; i < 7; i++) {
-    const b = document.createElement('button'); const taken = i === 6 ? opts.ghostTaken : opts.taken?.has(i);
+  for (let i = 0; i < 10; i++) {
+    const b = document.createElement('button'); const taken = i >= 6 ? opts.ghostTaken : opts.taken?.has(i);
     b.className = (i === sel ? 'sel ' : '') + (taken ? 'taken' : '');
     const img = document.createElement('img'); img.src = thumbs[i]; img.alt = '';
-    b.append(img, Object.assign(document.createElement('span'), { textContent: i === 6 ? 'ผี' : ROLES[i].name }));
+    b.append(img, Object.assign(document.createElement('span'), { textContent: i >= 6 ? GHOSTS[i - 6].name : ROLES[i].name }));
     if (taken) b.append(Object.assign(document.createElement('small'), { textContent: 'มีคนเลือกแล้ว' }));
     b.onclick = () => { if (taken) { pkSetModel(i); pkDetails(pd, i); return; } SFX.click(); opts.onPick(i); };
     tabs.append(b);
@@ -807,8 +831,8 @@ function renderPicker(id, opts) {
   pkLoop();
 }
 function buildCards() {
-  const sel = SES.side === 'ghost' ? 6 : SES.role;
-  renderPicker('pickSolo', { selected: sel, onPick: (i) => { if (i === 6) SES.side = 'ghost'; else { SES.side = 'dog'; SES.role = i; } buildCards(); } });
+  const sel = SES.side === 'ghost' ? 6 + (SES.gtype || 0) : SES.role;
+  renderPicker('pickSolo', { selected: sel, onPick: (i) => { if (i >= 6) { SES.side = 'ghost'; SES.gtype = i - 6; } else { SES.side = 'dog'; SES.role = i; } buildCards(); } });
 }
 const segs = (sel, cb) => { for (const b of document.querySelectorAll(sel + ' button')) b.onclick = () => { for (const x of document.querySelectorAll(sel + ' button')) x.classList.toggle('sel', x === b); cb(b.dataset); }; };
 segs('#qSeg', (d) => { quality = d.q; try { localStorage.setItem('m4k-q', quality); } catch (e) {} if (renderer) { renderer.dispose(); renderer = null; composer = null; } });
@@ -886,18 +910,18 @@ function renderLobby() {
     const p = pl[i], d = document.createElement('div'); d.className = 'panel';
     if (p) {
       d.append(Object.assign(document.createElement('b'), { textContent: (p.id === ME ? '★ ' : '') + p.name }));
-      d.append(Object.assign(document.createElement('span'), { className: 'small', textContent: (p.side === 'ghost' ? 'ผี' : ROLES[p.role].name) + (p.id === SES.meta.host ? ' · หัวห้อง' : '') }));
+      d.append(Object.assign(document.createElement('span'), { className: 'small', textContent: (p.side === 'ghost' ? GHOSTS[p.gtype || 0].name : ROLES[p.role].name) + (p.id === SES.meta.host ? ' · หัวห้อง' : '') }));
     } else d.append(Object.assign(document.createElement('span'), { className: 'small', textContent: 'ว่าง · Bot เล่นแทน' }));
     box.append(d);
   }
   const me = SES.players[ME];
   const takenDog = new Set(pl.filter((p) => p.id !== ME && p.side === 'dog').map((p) => p.role));
   const ghostTaken = pl.some((p) => p.id !== ME && p.side === 'ghost');
-  const mySel = me ? (me.side === 'ghost' ? 6 : me.role) : 0;
+  const mySel = me ? (me.side === 'ghost' ? 6 + (me.gtype || 0) : me.role) : 0;
   const key = JSON.stringify([mySel, [...takenDog], ghostTaken]);
   if (SES.pickKey !== key || !$('pickLobby').firstChild) {
     SES.pickKey = key;
-    renderPicker('pickLobby', { selected: mySel, taken: takenDog, ghostTaken, onPick: (i) => SES.room.setMe(ME, i === 6 ? { side: 'ghost' } : { side: 'dog', role: i }) });
+    renderPicker('pickLobby', { selected: mySel, taken: takenDog, ghostTaken, onPick: (i) => SES.room.setMe(ME, i >= 6 ? { side: 'ghost', gtype: i - 6 } : { side: 'dog', role: i }) });
   }
   $('bLobStart').style.display = isHost ? 'inline-flex' : 'none';
   $('waitT').style.display = isHost ? 'none' : 'inline';
@@ -937,26 +961,55 @@ const ROLE_TIPS = {
   runner: 'วิ่งเร็วที่สุด เหมาะกับการล่อผีให้วิ่งตามออกห่างจากจุดอาคม',
   mystic: 'ฟื้นพลังอาคมเร็วที่สุด ใช้ยันต์หยุดผีตอนเพื่อนกำลังถูกไล่',
 };
+const svgBox = (inner) => `<svg viewBox="0 0 320 160" role="img" aria-label="ภาพประกอบ" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="160" rx="12" fill="#1c1233"/>${inner}</svg>`;
+const ITEM_SVG = {
+  yan: svgBox('<g transform="translate(160 80) rotate(-6)"><rect x="-38" y="-58" width="76" height="116" rx="4" fill="#f2e6c4" stroke="#c9a45a" stroke-width="3"/><rect x="-26" y="-44" width="52" height="52" fill="none" stroke="#a3262a" stroke-width="3"/><path d="M-26 -44 L26 8 M26 -44 L-26 8" stroke="#a3262a" stroke-width="2"/><circle cx="0" cy="-18" r="12" fill="none" stroke="#a3262a" stroke-width="2.5"/><path d="M-22 22 h44 M-22 34 h44 M-16 46 h32" stroke="#a3262a" stroke-width="3"/></g>'),
+  water: svgBox('<ellipse cx="160" cy="118" rx="70" ry="14" fill="#0e0a1a"/><path d="M95 70 Q160 150 225 70 Z" fill="#c9a45a" stroke="#7a5a20" stroke-width="3"/><ellipse cx="160" cy="70" rx="65" ry="16" fill="#6fd3ff" stroke="#c9a45a" stroke-width="4"/><path d="M150 40 q10 -20 20 0 q-10 14 -20 0z" fill="#9fe6ff"/><circle cx="130" cy="66" r="4" fill="#fff" opacity=".8"/>'),
+  bell: svgBox('<path d="M160 22 v10" stroke="#c9a45a" stroke-width="6"/><path d="M118 112 Q118 40 160 34 Q202 40 202 112 Z" fill="#d6a540" stroke="#7a5a20" stroke-width="4"/><rect x="108" y="108" width="104" height="12" rx="6" fill="#b8862e"/><circle cx="160" cy="128" r="9" fill="#7a5a20"/><path d="M226 60 q14 20 0 40 M240 50 q22 30 0 60 M94 60 q-14 20 0 40 M80 50 q-22 30 0 60" stroke="#ffe2a0" stroke-width="4" fill="none"/>'),
+  charm: svgBox('<path d="M160 18 v18" stroke="#f2e6c4" stroke-width="3"/><circle cx="160" cy="86" r="52" fill="none" stroke="#ffd27a" stroke-width="3" opacity=".6"/><rect x="138" y="36" width="44" height="90" rx="22" fill="#d6a540" stroke="#7a5a20" stroke-width="4"/><path d="M146 56 h28 M146 72 h28 M146 88 h28 M146 104 h28" stroke="#7a5a20" stroke-width="3"/>'),
+  chest: svgBox('<rect x="100" y="70" width="120" height="62" rx="6" fill="#6a3f22" stroke="#d6a540" stroke-width="4"/><path d="M100 70 Q160 20 220 70 Z" fill="#7a4a28" stroke="#d6a540" stroke-width="4"/><rect x="152" y="62" width="16" height="22" rx="3" fill="#d6a540"/><circle cx="160" cy="70" r="70" fill="#ffc46b" opacity=".12"/>'),
+};
+const HUD_SVG = `<svg viewBox="0 0 480 220" role="img" aria-label="ผังหน้าจอในเกม" xmlns="http://www.w3.org/2000/svg" font-family="Kanit, Tahoma, sans-serif" font-size="11">
+<rect width="480" height="220" rx="14" fill="#2a3a2a"/><rect x="4" y="4" width="472" height="212" rx="11" fill="#33452f"/>
+<rect x="12" y="10" width="92" height="30" rx="6" fill="#1c1233" stroke="#e0b45a"/><text x="20" y="22" fill="#e0b45a">พลังชีวิต</text><rect x="20" y="27" width="10" height="9" fill="#ff5a6a"/><rect x="33" y="27" width="10" height="9" fill="#ff5a6a"/><rect x="46" y="27" width="10" height="9" fill="#ff5a6a"/>
+<rect x="12" y="46" width="70" height="34" rx="6" fill="#1c1233" stroke="#e0b45a" opacity=".9"/><text x="18" y="60" fill="#f3ece0">สถานะเพื่อน</text><text x="18" y="73" fill="#c9bedd">●●● ●●○</text>
+<rect x="190" y="10" width="100" height="32" rx="6" fill="#1c1233" stroke="#e0b45a"/><text x="240" y="24" fill="#f3ece0" text-anchor="middle" font-size="13">9:42</text><text x="240" y="37" fill="#e0b45a" text-anchor="middle">จุดอาคม 1/3</text>
+<rect x="300" y="10" width="34" height="26" rx="6" fill="#1c1233" stroke="#e0b45a"/><text x="317" y="27" fill="#f3ece0" text-anchor="middle">แชท</text>
+<rect x="338" y="10" width="24" height="26" rx="6" fill="#1c1233" stroke="#e0b45a"/><text x="350" y="27" fill="#f3ece0" text-anchor="middle">II</text>
+<rect x="368" y="10" width="100" height="60" rx="6" fill="#3c4a37" stroke="#e0b45a"/><text x="418" y="44" fill="#f3ece0" text-anchor="middle">แผนที่ย่อ</text>
+<circle cx="62" cy="168" r="34" fill="none" stroke="#f3ece0" stroke-opacity=".5" stroke-dasharray="4 4"/><circle cx="62" cy="168" r="13" fill="#f3ece0" opacity=".45"/><text x="62" y="214" fill="#f3ece0" text-anchor="middle">จอยเดิน/วิ่ง</text>
+<text x="300" y="110" fill="#f3ece0" opacity=".75" text-anchor="middle">ลากครึ่งจอขวา = หมุนกล้อง</text>
+<rect x="196" y="178" width="88" height="26" rx="8" fill="#2b1a4a" stroke="#e0b45a"/><text x="240" y="195" fill="#f3ece0" text-anchor="middle">ปุ่มกลาง (กดค้าง)</text>
+<circle cx="440" cy="186" r="26" fill="#1e3250" stroke="#9fe6ff" stroke-width="2"/><text x="440" y="190" fill="#f3ece0" text-anchor="middle" font-size="12">ไล่ผี/กัด</text>
+<circle cx="392" cy="196" r="17" fill="#2b1a4a" stroke="#e0b45a"/><text x="392" y="200" fill="#f3ece0" text-anchor="middle">เห่า</text>
+<circle cx="392" cy="154" r="17" fill="#2b1a4a" stroke="#e0b45a"/><text x="392" y="158" fill="#f3ece0" text-anchor="middle">หลบ</text>
+<circle cx="440" cy="136" r="19" fill="#2b1a4a" stroke="#e0b45a"/><text x="440" y="140" fill="#f3ece0" text-anchor="middle">สกิล</text>
+<circle cx="344" cy="190" r="18" fill="#2b1a4a" stroke="#e0b45a"/><text x="344" y="194" fill="#f3ece0" text-anchor="middle">ไอเทม</text>
+</svg>`;
 function manual(tab) {
   const body = $('manBody'); body.innerHTML = '';
-  const card = (title, lines, stats) => {
+  const card = (title, lines, stats, img) => {
     const d = document.createElement('div'); d.className = 'panel';
+    if (img) { if (typeof img === 'string' && !img.startsWith('<')) { const im = document.createElement('img'); im.className = 'mimg'; im.src = img; im.alt = title; im.loading = 'lazy'; d.append(im); } else { const w = document.createElement('div'); w.className = 'mimg svg'; w.innerHTML = img; d.append(w); } }
     d.append(Object.assign(document.createElement('b'), { textContent: title }));
     if (stats) { const st = document.createElement('div'); st.className = 'st'; for (const x of stats) st.append(Object.assign(document.createElement('span'), { textContent: x })); d.append(st); }
     for (const l of lines) d.append(Object.assign(document.createElement('div'), { textContent: l }));
     body.append(d);
   };
   if (tab === 'story') {
-    card('ตำนานหมอผีสี่ขา', ['วัดร้างแห่งนี้มีจุดพลังอาคมคุ้มครองอยู่ 3 จุด คอยกันวิญญาณร้ายไม่ให้ทำอันตราย', 'วันหนึ่งพลังอาคมเสื่อมลง วิญญาณร้ายจึงออกอาละวาด เขี้ยวของหมาธรรมดาทำร้ายวิญญาณไม่ได้ ทำได้แค่ไล่ให้ถอย', 'เหล่าหมาวัดต้องร่วมมือกันฟื้นพลังอาคมทั้ง 3 จุด เมื่ออาคมกลับคืน พลังจะเข้าสู่ตัวหมาวัด ทำให้กัดและปราบวิญญาณร้ายได้']);
+    card('ตำนานหมอผีสี่ขา', ['วัดร้างแห่งนี้มีจุดพลังอาคมคุ้มครองอยู่ 3 จุด คอยกันวิญญาณร้ายไม่ให้ทำอันตราย', 'วันหนึ่งพลังอาคมเสื่อมลง วิญญาณร้ายจึงออกอาละวาด เขี้ยวของหมาธรรมดาทำร้ายวิญญาณไม่ได้ ทำได้แค่ไล่ให้ถอย', 'เหล่าหมาวัดต้องร่วมมือกันฟื้นพลังอาคมทั้ง 3 จุด เมื่ออาคมกลับคืน พลังจะเข้าสู่ตัวหมาวัด ทำให้กัดและปราบวิญญาณร้ายได้'], null, 'tex/man/story.jpg');
+    card('จุดพลังอาคม', ['แท่นหินที่มีสถูปเล็ก มัดด้วยสายสิญจน์ และเสาเทียนพร้อมธงยันต์ 4 ต้น', 'ตอนอาคมเสื่อมเป็นแสงสีม่วง พอฟื้นพลังครบ สายสิญจน์จะขาด และทุกอย่างเปลี่ยนเป็นสีทอง'], null, 'tex/man/seal.jpg');
     card('ที่มาของเรื่อง', ['ได้รับแรงบันดาลใจจากคติความเชื่อพื้นบ้านของไทยเกี่ยวกับผี วิญญาณ คาถาอาคม และเครื่องรางของขลัง ซึ่งปรากฏในวัฒนธรรมและวรรณคดีไทย โดยเฉพาะความเชื่อเรื่องการใช้ยันต์และคาถาป้องกันหรือขับไล่สิ่งชั่วร้าย']);
     card('หมายเหตุ', ['เนื้อเรื่องและกลไกการฟื้นพลังอาคมสร้างขึ้นเพื่อเกม ไม่ได้จำลองพิธีกรรมทางพระพุทธศาสนาหรือไสยศาสตร์ที่มีอยู่จริง']);
   } else if (tab === 'rules') {
-    card('เป้าหมาย', ['หมา 4 ตัว ปะทะ ผี 1 ตน รอบละไม่เกิน 10 นาที', 'หมาชนะ: ฟื้นพลังอาคมครบ 3 จุด แล้วปราบผีให้พลังหมด', 'ผีชนะ: หมดเวลา หรือไม่เหลือหมาที่เล่นต่อได้']);
-    card('ช่วงที่ 1 · ฟื้นพลังอาคม', ['เดินไปที่จุดอาคม (ลำแสงม่วง) แล้วกดค้างจนครบ 100%', 'ช่วยกันกดหลายตัวที่จุดเดียวกัน = เร็วขึ้นตามจำนวน', 'อาคมยังเสื่อม: ปุ่ม "ไล่ผี" ทำได้แค่ดันผีถอยและขัดจังหวะการตี พลังผียังไม่ลด']);
-    card('ช่วงที่ 2 · ปราบวิญญาณร้าย', ['ฟื้นพลังอาคมครบ 3 จุด อาคมเข้าสู่ตัวหมาวัด (ตัวเรืองทอง) ผีหยุดนิ่ง 1.5 วิ', 'ปุ่มเปลี่ยนจาก "ไล่ผี" เป็น "กัด!" ทุกตัวรุมกัดจนพลังผีหมด จะเห็นตัวเลขดาเมจเด้งเหนือหัวผี', 'แถบพลังผีอยู่บนกลางจอ และเหนือหัวผี']);
-    card('พลังชีวิต · ล้ม · ชุบ', ['พลังชีวิตคือกล่องแดงซ้ายบน และแถบเหนือหัวหมา', 'โดนตี 1 ครั้ง = พลังลด 1 (ทหารมี 4 ขีด ตัวอื่น 3 ขีด)', 'พลังหมดครั้งแรก = ล้ม รอเพื่อนกดค้างช่วย 5 วิ ภายใน 30 วิ', 'ล้มครั้งที่สอง = ออกจากรอบ ดูเพื่อนเล่นต่อ']);
-    card('สัญญาณอันตราย', ['ขอบจอแดง + เสียงหัวใจ + หัวใจเต้นบนจอ = ผีอยู่ใกล้', 'วงสีแดงใต้ผี = ผีกำลังจะตี ให้กด "หลบ" หรือ "เห่า"', 'ขอบจอแดงกะพริบตลอด = พลังเหลือ 1']);
+    card('เป้าหมาย', ['หมา 4 ตัว ปะทะ ผี 1 ตน รอบละไม่เกิน 10 นาที', 'หมาชนะ: ฟื้นพลังอาคมครบ 3 จุด แล้วปราบผีให้พลังหมด', 'ผีชนะ: หมดเวลา หรือไม่เหลือหมาที่เล่นต่อได้'], null, 'tex/man/map.jpg');
+    card('ช่วงที่ 1 · ฟื้นพลังอาคม', ['เดินไปที่จุดอาคม (ลำแสงม่วง) แล้วกดค้างจนครบ 100%', 'ช่วยกันกดหลายตัวที่จุดเดียวกัน = เร็วขึ้นตามจำนวน', 'อาคมยังเสื่อม: ปุ่ม "ไล่ผี" ทำได้แค่ดันผีถอยและขัดจังหวะการตี พลังผียังไม่ลด'], null, 'tex/man/ward.jpg');
+    card('ช่วงที่ 2 · ปราบวิญญาณร้าย', ['ฟื้นพลังอาคมครบ 3 จุด อาคมเข้าสู่ตัวหมาวัด (ตัวเรืองทอง) ผีหยุดนิ่ง 1.5 วิ', 'ปุ่มเปลี่ยนจาก "ไล่ผี" เป็น "กัด!" ทุกตัวรุมกัดจนพลังผีหมด จะเห็นตัวเลขดาเมจเด้งเหนือหัวผี', 'แถบพลังผีอยู่บนกลางจอ และเหนือหัวผี'], null, 'tex/man/bite.jpg');
+    card('พลังชีวิต · ล้ม · ชุบ', ['พลังชีวิตคือกล่องแดงซ้ายบน และแถบเหนือหัวหมา', 'โดนตี 1 ครั้ง = พลังลด 1 (ทหารมี 4 ขีด ตัวอื่น 3 ขีด)', 'พลังหมดครั้งแรก = ล้ม รอเพื่อนกดค้างช่วย 5 วิ ภายใน 30 วิ', 'ล้มครั้งที่สอง = ออกจากรอบ ดูเพื่อนเล่นต่อ'], null, 'tex/man/down.jpg');
+    card('สัญญาณอันตราย', ['ขอบจอแดง + เสียงหัวใจ + หัวใจเต้นบนจอ = ผีอยู่ใกล้', 'วงสีแดงใต้ผี = ผีกำลังจะตี ให้กด "หลบ" หรือ "เห่า"', 'ขอบจอแดงกะพริบตลอด = พลังเหลือ 1'], null, 'tex/man/fan.jpg');
+    card('ซ่อนตัวในหญ้าสูง', ['ทั่วแผนที่มีพงหญ้าสูงกว่าตัวหมา', 'เดินหรือยืนอยู่ในหญ้า = ผีมองไม่เห็น (ต้องเข้ามาใกล้มาก ๆ ถึงจะเจอ)', 'ถ้าวิ่ง โจมตี หรือกดฟื้นพลังอาคม จะถูกมองเห็นทันที · ใช้หลบตอนถูกไล่'], null, 'tex/man/hide.jpg');
   } else if (tab === 'ctrl') {
+    card('หน้าจอในเกม', ['แตะแผนที่ย่อเพื่อขยาย · ปุ่มกลางจอขึ้นเฉพาะตอนอยู่ใกล้จุดอาคม กล่อง หรือเพื่อนที่ล้ม'], null, HUD_SVG);
     card('เดิน / วิ่ง', ['ลากนิ้วครึ่งจอซ้าย = จอยเดิน', 'ดันจอยเบา ๆ = เดิน · ดันสุด = วิ่ง']);
     card('กล้อง', ['ลากนิ้วครึ่งจอขวา = หมุนกล้องรอบตัว', 'แตะแผนที่ย่อมุมขวาบน = ขยาย']);
     card('ไล่ผี → กัด!', [`ปุ่มเดียวกัน คูลดาวน์ ${CFG.ATK_CD} วิ`, 'ช่วงอาคมเสื่อม = "ไล่ผี" ดันผีถอยและขัดจังหวะการตี', 'อาคมครบ 3 จุด = "กัด!" ลดพลังผีครั้งละ 5 (นักสู้ 7.5)']);
@@ -965,13 +1018,14 @@ function manual(tab) {
     card('ปุ่มกลางจอ (กดค้าง)', ['ฟื้นพลังอาคม · เปิดกล่อง (3 วิ) · ช่วยเพื่อนที่ล้ม (5 วิ)', 'ปล่อยนิ้วหรือเดิน = หยุด ความคืบหน้าจุดอาคมไม่หาย']);
     card('สกิล · ไอเทม · แชท', ['สกิล: แตกต่างตามสายพันธุ์ (ดูแท็บตัวละคร)', 'ไอเทม: ถือได้ 1 ชิ้น ใช้ครั้งเดียว', 'แชท: ข้อความด่วนถึงทีม "มาช่วยหน่อย!" เรียก Bot มาหาได้']);
   } else if (tab === 'chars') {
-    ROLES.forEach((r) => card(`${r.name} · ${r.breed}`, [`ติดตัว: ${r.passive}`, `สกิล "${r.skill}": ${r.active} (คูลดาวน์ ${r.cd} วิ)`, ROLE_TIPS[r.id]],
-      [`พลังชีวิต ${r.hp}`, `ความเร็ว ${r.id === 'runner' ? '115%' : '100%'}`, r.id === 'mystic' ? 'ฟื้นพลังอาคม 125%' : 'ฟื้นพลังอาคม 100%']));
-    card('ผีตายโหง (ฝ่ายผี)', ['โจมตี: ชูมือ 0.45 วิ แล้วตีทุกตัวด้านหน้า (มีวงแดงเตือน)', `พุ่ง: พุ่งโจมตีไปข้างหน้า (คูลดาวน์ ${CFG.DASH_CD} วิ)`, `กรีดร้อง: หมาในระยะ 9 ม. ช้าลง 30% 3 วิ และหลุดจากจุดอาคม (คูลดาวน์ ${CFG.SCREAM_CD} วิ)`],
-      [`พลัง ${CFG.GHOST_HP}`, 'ความเร็ว 110%', 'ทำร้ายไม่ได้จนอาคมครบ']);
+    const th = pkThumbs();
+    ROLES.forEach((r, ri) => card(`${r.name} · ${r.breed}`, [`ติดตัว: ${r.passive}`, `สกิล "${r.skill}": ${r.active} (คูลดาวน์ ${r.cd} วิ)`, ROLE_TIPS[r.id]],
+      [`พลังชีวิต ${r.hp}`, `ความเร็ว ${r.id === 'runner' ? '115%' : '100%'}`, r.id === 'mystic' ? 'ฟื้นพลังอาคม 125%' : 'ฟื้นพลังอาคม 100%'], th[ri]));
+    GHOSTS.forEach((G, gi) => card(`${G.name} (ฝ่ายผี)`, ['โจมตี: ชูมือแล้วตีทุกตัวด้านหน้า (มีพัดแดงเตือน)', `${G.s1}: ${G.s1d} (คูลดาวน์ ${G.c1} วิ)`, `${G.s2}: ${G.s2d} (คูลดาวน์ ${G.c2} วิ)`, `จุดอ่อน: ${G.weak}`, G.tip],
+      [`พลัง ${G.hp}`, `ความเร็ว ${Math.round(G.spd * 100)}%`, 'ทำร้ายไม่ได้จนอาคมครบ'], th[6 + gi]));
   } else {
-    for (const k of Object.keys(ITEMS)) card(ITEMS[k], [ITEM_DESC[k], k === 'yan' ? 'ต้องอยู่ห่างผีไม่เกิน 8 ม.' : k === 'bell' ? 'ทั้งทีมเห็นผีบนแผนที่และมีป้าย "ผี" ลอยเหนือหัว' : k === 'charm' ? 'เห็นเป็นฟองสีทองรอบตัว' : 'ใช้ได้เมื่อพลังไม่เต็ม']);
-    card('กล่องสมบัติ', ['มี 8 กล่องต่อรอบ เรืองแสงสีทอง', 'กดค้าง 3 วิ เพื่อเปิด ถ้ามีของอยู่แล้วเลือกเก็บของเดิมหรือสลับได้']);
+    for (const k of Object.keys(ITEMS)) card(ITEMS[k], [ITEM_DESC[k], k === 'yan' ? 'ต้องอยู่ห่างผีไม่เกิน 8 ม.' : k === 'bell' ? 'ทั้งทีมเห็นผีบนแผนที่และมีป้าย "ผี" ลอยเหนือหัว' : k === 'charm' ? 'เห็นเป็นฟองสีทองรอบตัว' : 'ใช้ได้เมื่อพลังไม่เต็ม'], null, ITEM_SVG[k]);
+    card('กล่องสมบัติ', ['มี 8 กล่องต่อรอบ เรืองแสงสีทอง', 'กดค้าง 3 วิ เพื่อเปิด ถ้ามีของอยู่แล้วเลือกเก็บของเดิมหรือสลับได้'], null, ITEM_SVG.chest);
   }
 }
 for (const b of document.querySelectorAll('#manTabs button')) b.onclick = () => { for (const x of document.querySelectorAll('#manTabs button')) x.classList.toggle('sel', x === b); manual(b.dataset.t); };
@@ -991,7 +1045,7 @@ function tutSwing(dt, every = 3, wind = 0.9) {
 function buildTutSteps() {
   const S = SIM, p = () => myDog(), seal = S.seals[0], chest = S.chests[0], bot = S.dogs[1];
   return [
-    { t: 'ลากนิ้วที่ครึ่งจอซ้ายเพื่อเดิน (บนคอมใช้ W A S D) ลองเดินตามลูกศรสีทอง', hl: 'joyHint', tgt: () => ({ x: -25, z: 6 }), done: () => dist(p(), TUT.start) > 3 },
+    { t: 'ลากนิ้วที่ครึ่งจอซ้ายเพื่อเดิน (บนคอมใช้ W A S D) ลองเดินตามลูกศรสีทอง', hl: 'joyHint', tgt: () => ({ x: -41, z: 6 }), done: () => dist(p(), TUT.start) > 3 },
     { t: 'ดันจอยไปจนสุดขอบ = วิ่ง สังเกตขาหมาจะเปลี่ยนจากเดินเป็นวิ่ง', hl: 'joyHint', done: (dt) => { TUT.runT = p().sp > 4.6 ? TUT.runT + dt : 0; return TUT.runT > 0.8; } },
     { t: 'ลากนิ้วที่ครึ่งจอขวาเพื่อหมุนกล้องรอบตัว (บนคอมใช้เมาส์ลาก)', enter: () => { TUT.yaw0 = cam.yaw; }, done: () => Math.abs(cam.yaw - TUT.yaw0) > 1.2 },
     { t: 'เดินไปที่กล่องที่เรืองแสง แล้ว "กดค้าง" ปุ่มกลางจอจนแถบเต็ม เพื่อเปิดกล่อง', hl: 'ctx', tgt: () => chest, done: () => !!p().item },
@@ -1005,7 +1059,7 @@ function buildTutSteps() {
       done: () => S.tc.items > TUT.i0 },
     { t: 'สกิลของจอมอาคมคือ "ยันต์" หยุดผี 3 วิ กด "สกิล" ตอนผีอยู่ไม่เกิน 8 เมตร', hl: 'bSkill', enter: () => { p().cd.skill = 0; SIM.ghost.antiT = 0; SIM.ghost.stunT = 0; tutGhostTo(0, 4.5); TUT.s0 = S.tc.skill; }, tick: (dt) => tutChase(dt, 3, 1), done: () => S.tc.skill > TUT.s0 },
     { t: 'เพื่อนล้ม! เดินไปหาเพื่อน (ตามลูกศร) แล้วกดค้าง "ช่วย" 5 วิ', hl: 'ctx', tgt: () => bot,
-      enter: () => { const d = p(); SIM.ghost.x = -36; SIM.ghost.z = 22; bot.x = d.x + 4; bot.z = d.z - 2; resolve(bot, 0.42); bot.state = 'down'; bot.hp = 0; bot.downT = 999; bot.revProg = 0; S.api.anim(bot, 'hit', 0.4); TUT.r0 = S.tc.revived; },
+      enter: () => { const d = p(); SIM.ghost.x = -20; SIM.ghost.z = 26; bot.x = d.x + 4; bot.z = d.z - 2; resolve(bot, 0.42); bot.state = 'down'; bot.hp = 0; bot.downT = 999; bot.revProg = 0; S.api.anim(bot, 'hit', 0.4); TUT.r0 = S.tc.revived; },
       done: () => S.tc.revived > TUT.r0 },
     { t: 'ฟื้นพลังอาคมครบ 3 จุดแล้ว! อาคมเข้าสู่ตัวหมาวัด (ตัวเรืองทอง) ปุ่มเปลี่ยนเป็น "กัด!" เดินเข้าใกล้ผีแล้วกดจนพลังผีหมด (เห็นพัดแดงให้หลบ)', hl: 'bAtk',
       enter: () => { for (const x of S.seals) { x.progress = 1; x.open = true; } S.api.enterFight(); SIM.ghost.hp = 40; SIM.ghost.antiT = 0; tutGhostTo(0, 2.6); TUT.atkT = 2.5; },
@@ -1015,9 +1069,9 @@ function buildTutSteps() {
 function startTutorial() {
   SES.mode = 'solo'; initRenderer();
   SIM = createSim({ seats: [{ id: ME, name: 'คุณ', side: 'dog', role: 5, ctl: 'local' }], diff: 0, tutorial: true }); V = null; net.lastEv = 0;
-  const d = SIM.dogs[0]; d.x = -22; d.z = 6; d.item = null; d.h = -1.6;
-  const b = SIM.dogs[1]; b.x = -16; b.z = 14;
-  const g = SIM.ghost; g.x = -36; g.z = 22;
+  const d = SIM.dogs[0]; d.x = -38; d.z = 3; d.item = null; d.h = -1.6;
+  const b = SIM.dogs[1]; b.x = -34; b.z = 10;
+  const g = SIM.ghost; g.x = -20; g.z = 26;
   buildMatch(SIM.setup()); enterHud();
   TUT.on = true; TUT.i = -1; TUT.steps = buildTutSteps(); TUT.evMark = 0;
   cam.yaw = Math.PI / 2 + 0.3;

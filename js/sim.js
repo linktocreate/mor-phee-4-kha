@@ -1,10 +1,10 @@
 // Authoritative match simulation (runs on the host / solo device). No rendering here.
-import { resolve, los, findPath, SEALS, SEAL_ZONES, CHEST_SPOTS, SPAWNS } from './world.js';
+import { resolve, los, findPath, SEAL_SPOTS, CHEST_SPOTS, SPAWNS, HIDES, inHide, BOUNDS } from './world.js';
 
 export const CFG = {
   MATCH: 600, PREP: 5, SEAL: 45, CHEST: 3, REVIVE: 5, SELF_REV: 3, DOWN_WAIT: 30,
   RUN: 5.2, GHOST_K: 1.10, GHOST_HP: 150, DMG: 5, ATK_CD: 1.5, G_ATK_CD: 2,
-  DODGE_CD: 8, BARK_CD: 15, BARK_STUN: 0.5, ANTI: 5, DOG_RANGE: 1.7, G_RANGE: 2.3,
+  DODGE_CD: 8, BARK_CD: 15, BARK_STUN: 0.5, ANTI: 5, DOG_RANGE: 1.7, G_RANGE: 2.7,
   DASH_CD: 20, SCREAM_CD: 35, HUMAN_WINDUP: 0.45,
 };
 export const DIFF = [
@@ -26,7 +26,13 @@ export const ROLES = [
   { id: 'mystic', name: 'จอมอาคม', breed: 'หมาวัดไทย', hp: 3, cd: 40, skill: 'ยันต์', passive: 'ฟื้นพลังอาคมเร็วขึ้น 25%', active: 'ยันต์หยุดผี 3 วิ', sw: '#c98b4a',
     look: { coat: 0xc98b4a, coat2: 0xe9c08a, dark: 0x3a2414, accent: 0x3a1a4a, gear: 'beads', eye: 0x7a3cff } },
 ];
-export const GHOST_INFO = { name: 'ผีตายโหง', skill1: 'พุ่งโจมตี', skill2: 'กรีดร้อง' };
+export const GHOSTS = [
+  { id: 'tailhong', name: 'ผีตายโหง', hp: 150, spd: 1.10, wind: 0.45, s1: 'พุ่ง', s1d: 'พุ่งโจมตีไปข้างหน้า ชนหมาตัวแรกที่เจอ', c1: 20, s2: 'กรีดร้อง', s2d: 'หมาในระยะ 9 ม. ช้าลง 30% 3 วิ และหลุดจากจุดอาคม', c2: 35, weak: 'พักสกิลนาน', tip: 'กรีดร้องตอนหมารวมกลุ่มที่จุดอาคม แล้วพุ่งปิดเกม' },
+  { id: 'sambhavesi', name: 'สัมภเวสี', hp: 120, spd: 1.10, wind: 0.45, s1: 'หายตัว', s1d: 'หมามองไม่เห็น 5 วิ (โจมตีเมื่อไรจะปรากฏตัว)', c1: 30, s2: 'ทะลุกำแพง', s2d: 'เดินทะลุกำแพงและสิ่งกีดขวางได้ 4 วิ', c2: 25, weak: 'เปราะบาง: พลังเพียง 120', tip: 'หายตัวเข้าหาจุดอาคม แล้วทะลุกำแพงตัดหน้าหมาที่หนี' },
+  { id: 'guardian', name: 'ผีเฝ้าทรัพย์', hp: 150, spd: 1.0, wind: 0.45, s1: 'วางกับดัก', s1d: 'วางกับดักล่องหนได้ 2 จุด หมาที่เหยียบจะช้าลง และผีรู้ตำแหน่ง', c1: 25, s2: 'ตรวจจับ', s2d: 'เห็นหมาทุกตัวที่อยู่ใกล้กับดัก (9 ม.) 5 วิ', c2: 30, weak: 'ช้า: ความเร็วเท่าหมา', tip: 'วางกับดักไว้ที่จุดอาคม แล้วตรวจจับว่าใครแอบมาฟื้นพลัง' },
+  { id: 'pret', name: 'เปรต', hp: 150, spd: 1.05, wind: 0.7, s1: 'ตีไกล', s1d: 'ยื่นแขนยาวตีเป็นแนวตรงไกล 6.5 ม.', c1: 15, s2: 'ทุบพื้น', s2d: 'ทุบพื้นวงกว้าง 4.5 ม. รอบตัว โดนทุกตัว', c2: 30, weak: 'ออกท่าช้า: ชูมือนานกว่าผีตนอื่น', tip: 'ตัวสูงตีไกล รอให้หมาเข้ามาใกล้จุดอาคมแล้วทุบพื้น' },
+];
+export const GHOST_INFO = GHOSTS[0];
 export const ITEMS = { yan: 'ยันต์', water: 'น้ำมนต์', bell: 'ระฆัง', charm: 'เครื่องราง' };
 export const ITEM_DESC = { yan: 'หยุดผี 3 วิ', water: 'ฟื้นพลัง 1 ขีด', bell: 'เผยตำแหน่งผี 5 วิ', charm: 'กันโจมตี 1 ครั้ง (10 วิ)' };
 const ITEM_KEYS = Object.keys(ITEMS);
@@ -91,15 +97,30 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
       ai: { goal: null, path: [], pathT: 0, lastX: dogSp[i][0], lastZ: dogSp[i][1], stuckT: 0, followT: 0, followId: null, chatT: 0 },
     };
   });
-  const gSeat = seats.find((s) => s.side === 'ghost') || { id: 'botg', name: GHOST_INFO.name, ctl: tutorial ? 'dummy' : 'bot' };
+  const gSeat = seats.find((s) => s.side === 'ghost') || { id: 'botg', name: '', ctl: tutorial ? 'dummy' : 'bot', gtype: tutorial ? 0 : (Math.random() * 4) | 0 };
+  const gtype = gSeat.gtype ?? 0, GT = GHOSTS[gtype];
   S.ghost = {
-    id: gSeat.id, name: gSeat.name, ctl: gSeat.ctl, x: gsp[0], z: gsp[1], h: 0, sp: 0, hp: CFG.GHOST_HP,
+    id: gSeat.id, name: gSeat.name || GT.name, ctl: gSeat.ctl, type: gtype, maxHp: GT.hp, x: gsp[0], z: gsp[1], h: 0, sp: 0, hp: GT.hp,
+    invisT: 0, phaseT: 0, windKind: 'atk', traps: [], seeT: 0,
     cd: { atk: 0, dash: 8, scream: 15 }, stunT: 0, antiT: 0, antiPending: false, windT: 0, dashT: 0, dashDir: null, dashHit: false,
     target: null, targetT: 0, path: [], pathT: 0, thinkT: 0, dead: false, patrol: null, camp: false, an: '', ad: 0, ac: 0, prev: null, lastIn: 0,
     stats: { hits: 0, downs: 0 },
   };
-  S.seals = SEALS.map(([x, z], i) => ({ x, z, i, progress: 0, open: false, occ: null }));
-  S.chests = tutorial ? [{ x: -27, z: 2, item: 'water', opened: false, lid: false, rot: 0.4 }] : [...CHEST_SPOTS].sort(() => Math.random() - 0.5).slice(0, 8).map(([x, z]) => ({ x, z, item: pick(ITEM_KEYS), opened: false, lid: false, rot: rnd(0, 6.28) }));
+  const gResolve = (g) => { if (g.phaseT > 0) { g.x = Math.max(BOUNDS.x0 + 1.2, Math.min(BOUNDS.x1 - 1.2, g.x)); g.z = Math.max(BOUNDS.z0 + 1.2, Math.min(BOUNDS.z1 - 1.2, g.z)); } else resolve(g, 0.7); };
+  // three of the six hidden spots, spread apart; nobody knows where until they find them
+  let pickIdx = [0, 1, 2];
+  if (!tutorial) {
+    let best = null, bd = -1;
+    for (let t = 0; t < 40; t++) {
+      const c = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - 0.5).slice(0, 3);
+      const m = Math.min(...c.flatMap((a, i) => c.slice(i + 1).map((b) => Math.hypot(SEAL_SPOTS[a][0] - SEAL_SPOTS[b][0], SEAL_SPOTS[a][1] - SEAL_SPOTS[b][1]))));
+      if (m > 38) { best = c; break; } if (m > bd) { bd = m; best = c; }
+    }
+    pickIdx = best;
+  }
+  S.seals = pickIdx.map((k, i) => ({ x: SEAL_SPOTS[k][0], z: SEAL_SPOTS[k][1], i, spot: k, zone: SEAL_SPOTS[k][2], progress: 0, open: false, occ: null, fd: tutorial, fg: false }));
+  S.searched = new Set();
+  S.chests = tutorial ? [{ x: -40, z: -2, item: 'water', opened: false, lid: false, rot: 0.4 }] : [...CHEST_SPOTS].sort(() => Math.random() - 0.5).slice(0, 8).map(([x, z]) => ({ x, z, item: pick(ITEM_KEYS), opened: false, lid: false, rot: rnd(0, 6.28) }));
   const alive = (d) => d.state === 'alive';
   const nm = (d) => `@${d.idx}`;
 
@@ -220,7 +241,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
         s.open = true; s.occ = null; d.chan = null;
         fxBurst(s, 0xffd27a, 40, 1.5, 6); fxRing(s, 0xffd27a, 10, 0.9, 0.5); sfx('chime', s); emit('sealOpen', { s: s.i });
         const n = S.seals.filter((x) => x.open).length;
-        feed(`จุดอาคม ${s.i + 1} (${SEAL_ZONES[s.i]}) ฟื้นพลังแล้ว · ${n}/3`);
+        feed(`จุดอาคม ${s.i + 1} (${s.zone}) ฟื้นพลังแล้ว · ${n}/3`);
         if (n === 3) enterFight(); else banner(`ฟื้นพลังอาคม ${n} / 3`, 1.6);
       }
     } else if (tgt.kind === 'revive') {
@@ -281,7 +302,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
     if (!e.prevChat) e.prevChat = inp.chat.n;
     if (inp.chat.n <= e.prevChat) return; e.prevChat = inp.chat.n;
     const msg = CHATS[inp.chat.m] || ''; if (!msg || !isDog) return;
-    feed(`${nm(e)}: ${msg}${msg === 'กำลังฟื้นพลังอาคม' && e.chan?.kind === 'seal' ? ` (${SEAL_ZONES[e.chan.obj.i]})` : ''}`);
+    feed(`${nm(e)}: ${msg}${msg === 'กำลังฟื้นพลังอาคม' && e.chan?.kind === 'seal' ? ` (${e.chan.obj.zone})` : ''}`);
     if (msg === 'มาช่วยหน่อย!' || msg === 'มารวมตัวกัน') {
       const bots = S.dogs.filter((b) => b.ctl === 'bot' && alive(b)).sort((a, b) => dist(a, e) - dist(b, e));
       bots.slice(0, msg === 'มารวมตัวกัน' ? 4 : 1).forEach((b) => { b.ai.followT = 10; b.ai.followId = e.idx; feed(`${nm(b)}: กำลังไป!`); });
@@ -320,9 +341,9 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
   }
   function fleePoint(d) {
     const g = S.ghost; let best = null, bs = -1e9;
-    for (const p of [...SPAWNS, ...CHEST_SPOTS]) {
+    for (const p of [...SPAWNS, ...CHEST_SPOTS, ...HIDES]) {
       const pt = { x: p[0], z: p[1] };
-      const s = dist(pt, g) * 1.2 - dist(pt, d) * 0.6 - (((pt.x - d.x) * (g.x - d.x) + (pt.z - d.z) * (g.z - d.z)) > 0 ? 40 : 0);
+      const s = (p.length === 3 ? 8 : 0) + dist(pt, g) * 1.2 - dist(pt, d) * 0.6 - (((pt.x - d.x) * (g.x - d.x) + (pt.z - d.z) * (g.z - d.z)) > 0 ? 40 : 0);
       if (s > bs) { bs = s; best = pt; }
     }
     return best;
@@ -334,17 +355,27 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
       return;
     }
     if (!alive(d)) return;
-    const gd = g.dead ? 99 : dist(d, g);
-    const hunted = !g.dead && g.target === d && gd < 9 || (!g.dead && g.ctl !== 'bot' && gd < 6);
+    const gd = g.dead || (g.invisT > 0 && dist(d, g) > 3 && S.revealT <= 0) ? 99 : dist(d, g);
+    // notice a human ghost only after a moment; a dog busy on a magic point only bolts when it is really close
+    if (!g.dead && g.ctl !== 'bot' && gd < 6) ai.aware = (ai.aware || 0) + dt; else if (gd > 8) ai.aware = 0;
+    const humanThreat = !g.dead && g.ctl !== 'bot' && gd < (d.chan ? 3.2 : 6) && (ai.aware || 0) > (ai.awareNeed ??= rnd(0.5, 1.1));
+    if (gd > 8) ai.awareNeed = undefined;
+    const hunted = !g.dead && g.target === d && gd < 9 || humanThreat;
     const role = ROLES[d.role].id;
-    if (!g.dead && gd < 3 && (g.windT > 0 || g.dashT > 0)) {
-      if (d.cd.dodge <= 0 && Math.random() < 0.6) doDodge(d, Math.atan2(d.x - g.x, d.z - g.z) + rnd(-0.8, 0.8));
-      else if (d.cd.bark <= 0) doBark(d);
-    }
+    // human-like reaction to the ghost's wind-up: a delay, and only sometimes
+    const threat = !g.dead && gd < 3.2 && (g.windT > 0 || g.dashT > 0);
+    if (threat) {
+      if (ai.reactAt == null) { ai.reactAt = S.t + rnd(0.22, 0.55); ai.reactDo = Math.random() < [0.25, 0.42, 0.62][S.diff ?? 1]; }
+      else if (ai.reactDo && S.t >= ai.reactAt) {
+        ai.reactDo = false;
+        if (d.cd.dodge <= 0 && Math.random() < 0.65) doDodge(d, Math.atan2(d.x - g.x, d.z - g.z) + rnd(-0.8, 0.8));
+        else if (d.cd.bark <= 0) doBark(d);
+      }
+    } else ai.reactAt = null;
     if (hunted && gd < 5) {
       if (d.item === 'charm' || d.item === 'yan') useItem(d);
       if (['soldier', 'runner', 'mystic'].includes(role)) doSkill(d);
-      if (d.cd.bark <= 0 && gd < 3.5 && S.phase === 'hunt') doBark(d);
+      if (d.cd.bark <= 0 && gd < 3.5 && S.phase === 'hunt' && g.windT > 0 && Math.random() < dt * 2) doBark(d);
     }
     if (role === 'nurse' && d.cd.skill <= 0 && S.dogs.some((o) => alive(o) && o.hp < o.maxHp && dist(o, d) < 4.5)) doSkill(d);
     if (d.hp === 1 && d.item === 'water') useItem(d);
@@ -366,9 +397,12 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
         }
         if (!want && !dir) {
           const pen = (x) => dist(x, d) + (dist(x, g) < 7 ? 30 : 0) + (x.occ != null && x.occ !== d.idx ? 6 : 0);
-          const s = S.seals.filter((x) => !x.open).sort((a, b) => pen(a) - pen(b))[0];
-          if (s) {
-            if (dist(s, d) < 2.0) { want = { kind: 'seal', obj: s }; if (Math.random() < dt * 0.1) botChat(d, `กำลังฟื้นพลังอาคม (${SEAL_ZONES[s.i]})`); }
+          const s = S.seals.filter((x) => !x.open && x.fd).sort((a, b) => pen(a) - pen(b))[0];
+          const unexplored = SEAL_SPOTS.map((p, k) => ({ x: p[0], z: p[1], k })).filter((p) => !S.searched.has(p.k) && !S.seals.some((x) => x.spot === p.k && x.fd));
+          const explore = !s && unexplored.sort((a, b) => dist(a, d) + (d.idx * 13 % 7) - dist(b, d))[0];
+          if (explore) dir = followPath(d, explore, dt, 3);
+          else if (s) {
+            if (dist(s, d) < 2.0) { want = { kind: 'seal', obj: s }; if (Math.random() < dt * 0.1) botChat(d, `กำลังฟื้นพลังอาคม (${s.zone})`); }
             else dir = followPath(d, s, dt, 1.6);
           } else { const o = S.seals.find((x) => !x.open); if (o) dir = followPath(d, { x: o.x + 3, z: o.z + 2 }, dt, 1.5); }
         }
@@ -392,24 +426,61 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
 
   // ---- ghost
   function ghostStrike(g) {
-    anim(g, 'strike', 0.3); g.cd.atk = CFG.G_ATK_CD;
+    const kind = g.windKind || 'atk'; g.windKind = 'atk'; g.invisT = 0;
+    anim(g, 'strike', 0.3); if (kind === 'atk') g.cd.atk = CFG.G_ATK_CD;
     const fx = Math.sin(g.h), fz = Math.cos(g.h);
-    const victims = S.dogs.filter((d) => { if (!alive(d)) return false; const k = dist(d, g); const dot = ((d.x - g.x) * fx + (d.z - g.z) * fz) / (k || 1); return k < CFG.G_RANGE + 0.35 && dot > 0.1; });
+    const inShape = (d) => {
+      const k = dist(d, g), dx = d.x - g.x, dz = d.z - g.z, along = dx * fx + dz * fz, dot = along / (k || 1);
+      if (kind === 'slam') return k < 4.5;
+      if (kind === 'line') return along > 0 && along < 6.5 && Math.abs(dx * fz - dz * fx) < 0.9;
+      return k < CFG.G_RANGE + 0.35 && dot > 0.1;
+    };
+    if (kind === 'slam') { fxRing(g, 0xff6a5a, 9, 0.6, 0.2); fxBurst(g, 0xffb08a, 30, 0.3, 6); sfx('big'); }
+    if (kind === 'line') { fxBurst({ x: g.x + fx * 4, z: g.z + fz * 4 }, 0xffb08a, 16, 1, 3); }
+    const victims = S.dogs.filter((d) => alive(d) && inShape(d));
     let hit = false;
     for (const v of victims) if (damageDog(v)) { hit = true; if (v.ctl !== 'remote') { const k = dist(v, g) || 1; v.x += (v.x - g.x) / k * 1.2; v.z += (v.z - g.z) / k * 1.2; resolve(v, 0.42); } }
-    if (hit) { g.lastHitT = S.t; g.targetT = 0; sfx('bite', g); } else sfx('whoosh', g);
+    if (hit) { g.lastHitT = S.t; g.targetT = 0; sfx('bite', g); if (g.ctl !== 'bot') float(g, `ตีโดน ${victims.length > 1 ? victims.length + ' ตัว' : ''}!`, '#ff9aa4', 3.4); }
+    else { sfx('whoosh', g); if (g.ctl !== 'bot') float(g, victims.length ? 'หมากันได้' : 'ตีพลาด (ต้องอยู่ใกล้กว่านี้)', '#c9bedd', 3.4); }
   }
   function ghostScream(g) {
-    g.cd.scream = CFG.SCREAM_CD; anim(g, 'scream', 0.9); sfx('scream', g); fxRing(g, 0xb48cff, 18, 0.9, 1);
+    g.cd.scream = GHOSTS[g.type].c2; g.invisT = 0; anim(g, 'scream', 0.9); sfx('scream', g); fxRing(g, 0xb48cff, 18, 0.9, 1);
     for (const d of S.dogs) if (alive(d) && dist(d, g) < 9) { d.slowT = 3; if (d.chan?.kind === 'seal') d.chan.obj.occ = null; d.chan = null; emit('slow', { d: d.idx }); float(d, 'ช้าลง!', '#9fc8ff', 1.7); }
   }
+  function skill1(g, a) {
+    const t = GHOSTS[g.type]; if (g.cd.dash > 0 || g.windT > 0 || g.stunT > 0) return;
+    if (t.id === 'tailhong') { startDash(g, a); return; }
+    g.cd.dash = t.c1;
+    if (t.id === 'sambhavesi') { g.invisT = 5; fxBurst(g, 0xdfe8ff, 30, 1.5, 3); float(g, 'หายตัว 5 วิ', '#dfe8ff', 3.4, -1); sfx('whoosh', g); }
+    if (t.id === 'guardian') { g.traps.push({ x: g.x, z: g.z }); if (g.traps.length > 2) g.traps.shift(); fxRing(g, 0xd8c070, 3, 0.6, 0.1); float(g, `วางกับดัก (${g.traps.length}/2)`, '#d8c070', 3.4, -1); }
+    if (t.id === 'pret') { g.h = a; g.windT = 0.6; g.windKind = 'line'; anim(g, 'windup', 0.6); sfx('windup', g); }
+  }
+  function skill2(g) {
+    const t = GHOSTS[g.type]; if (g.cd.scream > 0 || g.windT > 0 || g.stunT > 0) return;
+    if (t.id === 'tailhong') { ghostScream(g); return; }
+    g.cd.scream = t.c2;
+    if (t.id === 'sambhavesi') { g.phaseT = 4; fxRing(g, 0xdfe8ff, 4, 0.5, 1); float(g, 'ทะลุกำแพง 4 วิ', '#dfe8ff', 3.4, -1); }
+    if (t.id === 'guardian') { g.seeT = 5; fxRing(g, 0xd8c070, 12, 0.8, 0.5); float(g, 'ตรวจจับรอบกับดัก 5 วิ', '#d8c070', 3.4, -1); }
+    if (t.id === 'pret') { g.windT = 0.9; g.windKind = 'slam'; anim(g, 'scream', 0.9); sfx('windup', g); }
+  }
   function startDash(g, a) {
-    g.cd.dash = CFG.DASH_CD; g.dashT = 0.5; g.dashHit = false; g.dashDir = { x: Math.sin(a), z: Math.cos(a) }; g.h = a;
+    g.cd.dash = GHOSTS[g.type].c1; g.invisT = 0; g.dashT = 0.5; g.dashHit = false; g.dashDir = { x: Math.sin(a), z: Math.cos(a) }; g.h = a;
     anim(g, 'dash', 0.5); fxRing(g, 0xb48cff, 4, 0.4, 1); sfx('whoosh', g);
   }
   function ghostTimers(g, dt) {
     for (const k in g.cd) g.cd[k] = Math.max(0, g.cd[k] - dt);
     g.antiT = Math.max(0, g.antiT - dt);
+    g.invisT = Math.max(0, g.invisT - dt); g.seeT = Math.max(0, g.seeT - dt);
+    if (g.phaseT > 0) { g.phaseT -= dt; if (g.phaseT <= 0) resolve(g, 0.7); }
+    for (const d of S.dogs) {
+      d.seenT = Math.max(0, (d.seenT || 0) - dt);
+      if (!alive(d)) continue;
+      for (let i = g.traps.length - 1; i >= 0; i--) {
+        const tr = g.traps[i];
+        if (Math.hypot(d.x - tr.x, d.z - tr.z) < 1.1) { g.traps.splice(i, 1); d.slowT = 3; d.seenT = 4; d.chan = null; fxRing(tr, 0xd8c070, 4, 0.5, 0.2); float(d, 'ติดกับดัก!', '#ffd27a'); sfx('bite', d); }
+      }
+      if (g.seeT > 0 && g.traps.some((tr) => Math.hypot(d.x - tr.x, d.z - tr.z) < 9)) d.seenT = Math.max(d.seenT, 0.4);
+    }
     if (g.stunT > 0) { g.stunT -= dt; if (g.stunT <= 0 && g.antiPending) { g.antiPending = false; g.antiT = CFG.ANTI; } }
   }
   function dashContact(g) {
@@ -422,18 +493,18 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
     if (g.dead) return;
     if (g.stunT > 0) { g.sp = 0; if (g.ctl === 'remote' && inp?.px != null) { /* frozen: ignore client motion */ } return; }
     if (g.windT > 0) { g.windT -= dt; if (g.windT <= 0) ghostStrike(g); }
-    else if (pressed(g, inp, 'atk') && g.cd.atk <= 0) { g.windT = CFG.HUMAN_WINDUP; anim(g, 'windup', CFG.HUMAN_WINDUP); sfx('windup', g); }
-    if (pressed(g, inp, 'skill') && g.cd.dash <= 0 && g.windT <= 0) startDash(g, inp.mag > 0.12 ? Math.atan2(inp.mx, inp.mz) : g.h);
-    if (pressed(g, inp, 'bark') && g.cd.scream <= 0) ghostScream(g);
+    else if (pressed(g, inp, 'atk') && g.cd.atk <= 0) { const w = GHOSTS[g.type].wind; g.windT = w; g.windKind = 'atk'; anim(g, 'windup', w); sfx('windup', g); }
+    if (pressed(g, inp, 'skill')) skill1(g, inp && inp.mag > 0.12 ? Math.atan2(inp.mx, inp.mz) : g.h);
+    if (pressed(g, inp, 'bark')) skill2(g);
     if (g.dashT > 0) {
       g.dashT -= dt;
-      if (g.ctl !== 'remote') { g.x += g.dashDir.x * 15 * dt; g.z += g.dashDir.z * 15 * dt; resolve(g, 0.7); g.sp = 15; }
+      if (g.ctl !== 'remote') { g.x += g.dashDir.x * 15 * dt; g.z += g.dashDir.z * 15 * dt; gResolve(g); g.sp = 15; }
     }
     if (g.ctl === 'remote') { if (inp && inp.px != null) { g.x = inp.px; g.z = inp.pz; g.h = inp.h; g.sp = inp.sp; } }
     else if (g.dashT <= 0 && g.windT <= 0) {
-      const moving = inp && inp.mag > 0.12, sp = CFG.RUN * CFG.GHOST_K * (moving && inp.mag > 0.8 ? 1 : 0.65);
+      const moving = inp && inp.mag > 0.12, sp = CFG.RUN * GHOSTS[g.type].spd * (moving && inp.mag > 0.8 ? 1 : 0.65);
       if (moving) { g.x += inp.mx * sp * dt; g.z += inp.mz * sp * dt; g.h = angLerp(g.h, Math.atan2(inp.mx, inp.mz), 1 - Math.exp(-dt * 10)); }
-      resolve(g, 0.7); g.sp = moving ? sp : 0;
+      gResolve(g); g.sp = moving ? sp : 0;
     } else if (g.windT > 0) g.sp = 0;
     if (g.dashT > 0) dashContact(g);
     // lure stat: closest dog within 9m counts as being chased
@@ -449,7 +520,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
       g.thinkT = P.think; let best = null, bs = 1e9;
       for (const d of live) {
         const k = dist(d, g);
-        const sensed = k < 7 || (k < P.sense && los(g, d)) || (d.chan?.kind === 'seal' && k < 26) || S.revealT > 0;
+        const sensed = d.seenT > 0 || (d.hidden ? k < 2.5 || S.revealT > 0 : k < 7 || (k < P.sense && los(g, d)) || (d.chan?.kind === 'seal' && k < 26) || S.revealT > 0);
         if (!sensed) continue;
         const tired = d === g.target && g.targetT > 9 ? 18 : 0;
         const s = k - (d.chan ? 14 : 0) - (d.hp === 1 ? 2 : 0) - (d === g.target ? 3 : 0) + (d.invulT > 0 ? 8 : 0) + tired;
@@ -460,34 +531,44 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
     }
     if (g.target && !alive(g.target)) g.target = null;
     if (g.target) { g.targetT += dt; g.target.stats.lure += dt; }
-    if (g.dashT > 0) { g.dashT -= dt; g.x += g.dashDir.x * 15 * dt; g.z += g.dashDir.z * 15 * dt; resolve(g, 0.7); g.sp = 15; dashContact(g); return; }
+    if (g.dashT > 0) { g.dashT -= dt; g.x += g.dashDir.x * 15 * dt; g.z += g.dashDir.z * 15 * dt; gResolve(g); g.sp = 15; dashContact(g); return; }
     if (g.windT > 0) {
       g.windT -= dt; g.sp = 0;
       if (g.target) g.h = angLerp(g.h, Math.atan2(g.target.x - g.x, g.target.z - g.z), dt * 5);
       if (g.windT <= 0) ghostStrike(g);
       return;
     }
-    const near = live.filter((d) => dist(d, g) < 9);
-    if (g.cd.scream <= 0 && (near.length >= 2 || near.some((d) => d.chan))) { ghostScream(g); return; }
+    const near = live.filter((d) => dist(d, g) < 9), T = GHOSTS[g.type].id;
+    if (T === 'tailhong' && g.cd.scream <= 0 && (near.length >= 2 || near.some((d) => d.chan))) { ghostScream(g); return; }
+    if (T === 'pret' && g.cd.scream <= 0 && (live.filter((d) => dist(d, g) < 4.2).length >= 2 || live.some((d) => d.chan && dist(d, g) < 4))) { skill2(g); return; }
+    if (T === 'guardian') {
+      const hot = S.seals.filter((x) => !x.open && x.fg).sort((a, b) => dist(a, g) - dist(b, g))[0];
+      if (g.cd.dash <= 0 && hot && dist(hot, g) < 3.5 && !g.traps.some((tr) => dist(tr, hot) < 4)) skill1(g, g.h);
+      if (g.cd.scream <= 0 && g.traps.length && !g.target) skill2(g);
+    }
+    if (T === 'sambhavesi' && g.target && g.cd.scream <= 0 && !los(g, g.target) && dist(g, g.target) < 14) skill2(g);
+    if (T === 'sambhavesi' && g.target && g.cd.dash <= 0 && dist(g, g.target) > 7) skill1(g, g.h);
     let dir = null;
     const toward = (pt) => { g.pathT -= dt; if (g.pathT <= 0 || !g.path.length) { g.path = findPath(g, pt); g.pathT = 0.45; } while (g.path.length && dist(g.path[0], g) < 0.7) g.path.shift(); const wp = g.path[0] || pt, l = dist(wp, g) || 1; return { x: (wp.x - g.x) / l, z: (wp.z - g.z) / l }; };
     if (g.target) {
       const t = g.target, k = dist(t, g), see = los(g, t);
-      if (k < CFG.G_RANGE && g.cd.atk <= 0) { g.windT = P.windup; anim(g, 'windup', P.windup); sfx('windup', g); return; }
-      if (see && k > 4.5 && k < 11 && g.cd.dash <= 0 && Math.random() < P.dashChance * dt * 3) { startDash(g, Math.atan2(t.x - g.x, t.z - g.z)); return; }
-      dir = see && k < 6 ? { x: (t.x - g.x) / k, z: (t.z - g.z) / k } : toward(t);
+      if (k < CFG.G_RANGE && g.cd.atk <= 0) { const w = P.windup + (T === 'pret' ? 0.22 : 0); g.windT = w; g.windKind = 'atk'; anim(g, 'windup', w); sfx('windup', g); return; }
+      if (T === 'tailhong' && see && k > 4.5 && k < 11 && g.cd.dash <= 0 && Math.random() < P.dashChance * dt * 3) { startDash(g, Math.atan2(t.x - g.x, t.z - g.z)); return; }
+      if (T === 'pret' && see && k > 3 && k < 6.3 && g.cd.dash <= 0 && Math.random() < P.dashChance * dt * 3) { skill1(g, Math.atan2(t.x - g.x, t.z - g.z)); return; }
+      const direct = see || g.phaseT > 0;
+      dir = direct && k < 6 ? { x: (t.x - g.x) / k, z: (t.z - g.z) / k } : toward(t);
     } else {
       const downedDog = S.dogs.find((d) => d.state === 'down');
       if (downedDog && !g.camp) { g.patrol = { x: downedDog.x + rnd(-2.5, 2.5), z: downedDog.z + rnd(-2.5, 2.5) }; g.camp = true; g.path = []; }
       if (!downedDog) g.camp = false;
-      const hot = S.seals.filter((s) => !s.open).sort((a, b) => b.progress - a.progress)[0];
-      if (!g.camp && (!g.patrol || dist(g.patrol, g) < 2)) { g.patrol = hot && Math.random() < 0.6 ? { x: hot.x + rnd(-3, 3), z: hot.z + rnd(-3, 3) } : (() => { const s = pick(SPAWNS); return { x: s[0], z: s[1] }; })(); g.path = []; }
+      const hot = S.seals.filter((s) => !s.open && s.fg).sort((a, b) => b.progress - a.progress)[0];
+      if (!g.camp && (!g.patrol || dist(g.patrol, g) < 2)) { g.patrol = hot && Math.random() < 0.6 ? { x: hot.x + rnd(-3, 3), z: hot.z + rnd(-3, 3) } : (() => { const s = Math.random() < 0.5 ? pick(SEAL_SPOTS) : pick(SPAWNS); return { x: s[0] + rnd(-2, 2), z: s[1] + rnd(-2, 2) }; })(); g.path = []; }
       if (g.camp && dist(g.patrol, g) < 1.5) { g.sp = 0; g.camp = false; return; }
       dir = toward(g.patrol);
     }
-    const sp = CFG.RUN * CFG.GHOST_K * (g.target ? 1 : 0.6);
+    const sp = CFG.RUN * GHOSTS[g.type].spd * (g.target ? 1 : 0.6) * (g.phaseT > 0 ? 1.05 : 1);
     if (dir) { g.x += dir.x * sp * dt; g.z += dir.z * sp * dt; g.h = angLerp(g.h, Math.atan2(dir.x, dir.z), 1 - Math.exp(-dt * 8)); }
-    resolve(g, 0.7); g.sp = dir ? sp : 0;
+    gResolve(g); g.sp = dir ? sp : 0;
   }
 
   function checkEnd() {
@@ -518,11 +599,18 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
       if (d.ctl === 'remote' && S.t - (d.lastIn || 0) > 6 && S.t > 8) { d.ctl = 'bot'; feed(`${nm(d)} หลุดการเชื่อมต่อ · Bot เล่นแทน`); }
       if (d.ctl === 'bot') updateBot(d, dt); else updateHumanDog(d, dt);
     }
+    for (const d of S.dogs) { const was = d.hidden; d.hidden = alive(d) && inHide(d) && d.sp < 3.6 && !d.chan && d.pendingHit == null; if (d.hidden && !was && d.ctl !== 'bot') float(d, 'ซ่อนตัว', '#a6e3a1', 1.6, d.idx); }
     const g = S.ghost;
     ghostTimers(g, dt);
     if (g.ctl === 'remote' && S.t - (g.lastIn || 0) > 6 && S.t > 8) { g.ctl = 'bot'; feed('ผู้เล่นฝั่งผีหลุด · AI เล่นแทน'); }
     if (g.ctl === 'bot') updateBotGhost(g, dt); else updateHumanGhost(g, dt);
     for (const s of S.seals) { const who = S.dogs.filter((o) => alive(o) && o.chan?.obj === s); s.n = who.length; s.occ = who.length ? who[0].idx : null; }
+    // discovery: dogs find a point within 9 m (shared by the team); the ghost finds it up close or hears dogs working on it
+    for (const s of S.seals) {
+      if (!s.fd) { const f = S.dogs.find((o) => alive(o) && dist(o, s) < 9); if (f) { s.fd = true; emit('found', { s: s.i }); feed(`${nm(f)} พบจุดอาคม! (${s.zone})`); } }
+      if (!s.fg && !S.ghost.dead && (dist(S.ghost, s) < 9 || (s.n > 0 && dist(S.ghost, s) < 30))) { s.fg = true; float(S.ghost, s.n > 0 ? 'ได้ยินเสียงฟื้นอาคม!' : 'พบจุดอาคม', '#c9a0ff', 3.6, -1); }
+    }
+    SEAL_SPOTS.forEach((p, k) => { if (!S.searched.has(k) && S.dogs.some((o) => alive(o) && Math.hypot(o.x - p[0], o.z - p[1]) < 7)) S.searched.add(k); });
     checkEnd();
   };
   S.setInput = (id, inp) => {
@@ -535,14 +623,15 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false }) {
   S.snapshot = () => ({
     t: r2(S.t), ph: S.phase, pt: r2(S.prepT), tm: r2(S.time), rv: r2(S.revealT), end: S.ended ? 1 : 0, res: S.result,
     d: S.dogs.map((d) => [r2(d.x), r2(d.z), r2(d.h), r2(d.sp), d.hp, d.state, d.chan ? d.chan.kind : '', r2(d.downT), r2(d.revProg), d.item || '',
-      r2(d.cd.atk), r2(d.cd.bark), r2(d.cd.dodge), r2(d.cd.skill), d.an, d.ad, d.ac, d.slowT > 0 ? 1 : 0, d.boostT > 0 ? 1 : 0, d.selfRevUsed ? 1 : 0, r2(d.chestProg), d.ctl === 'bot' ? 1 : 0, (d.shieldT > 0 ? 1 : 0) | (d.charmT > 0 ? 2 : 0) | (d.invulT > 0 ? 4 : 0)]),
+      r2(d.cd.atk), r2(d.cd.bark), r2(d.cd.dodge), r2(d.cd.skill), d.an, d.ad, d.ac, d.slowT > 0 ? 1 : 0, d.boostT > 0 ? 1 : 0, d.selfRevUsed ? 1 : 0, r2(d.chestProg), d.ctl === 'bot' ? 1 : 0, (d.shieldT > 0 ? 1 : 0) | (d.charmT > 0 ? 2 : 0) | (d.invulT > 0 ? 4 : 0) | (d.hidden ? 8 : 0) | (d.seenT > 0 ? 16 : 0)]),
     g: [r2(S.ghost.x), r2(S.ghost.z), r2(S.ghost.h), r2(S.ghost.sp), r2(S.ghost.hp), r2(S.ghost.stunT), r2(S.ghost.dashT), r2(S.ghost.windT), S.ghost.dead ? 1 : 0,
-      r2(S.ghost.cd.atk), r2(S.ghost.cd.dash), r2(S.ghost.cd.scream), S.ghost.an, S.ghost.ad, S.ghost.ac],
-    s: S.seals.map((s) => [r2(s.progress), s.open ? 1 : 0, s.occ == null ? -1 : s.occ, s.n || 0]),
+      r2(S.ghost.cd.atk), r2(S.ghost.cd.dash), r2(S.ghost.cd.scream), S.ghost.an, S.ghost.ad, S.ghost.ac,
+      S.ghost.type, r2(S.ghost.invisT), r2(S.ghost.phaseT), S.ghost.windKind, S.ghost.traps.map((t) => [r2(t.x), r2(t.z)]), r2(S.ghost.seeT)],
+    s: S.seals.map((s) => [r2(s.progress), s.open ? 1 : 0, s.occ == null ? -1 : s.occ, s.n || 0, (s.fd ? 1 : 0) | (s.fg ? 2 : 0)]),
     c: S.chests.map((c) => [c.opened ? 1 : 0, c.lid ? 1 : 0]),
     ev: S.ev.slice(-25),
   });
   S.api = { damageDog, stunGhost, enterFight, reviveDog, anim, emit, feed, banner, float, sfx, fxRing, fxBurst };
-  S.setup = () => ({ dogs: S.dogs.map((d) => ({ id: d.id, name: d.name, role: d.role })), ghost: { id: S.ghost.id, name: S.ghost.name }, chests: S.chests.map((c) => [c.x, c.z, r2(c.rot)]), diff });
+  S.setup = () => ({ dogs: S.dogs.map((d) => ({ id: d.id, name: d.name, role: d.role })), ghost: { id: S.ghost.id, name: S.ghost.name, type: S.ghost.type }, chests: S.chests.map((c) => [c.x, c.z, r2(c.rot)]), seals: S.seals.map((x) => [x.x, x.z, x.zone]), diff });
   return S;
 }

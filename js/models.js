@@ -246,13 +246,20 @@ function gradTex(top, bottom, w = 32, h = 128) {
   for (let y = 0; y < h; y += 4) { const e = Math.random() * w * 0.25 * (y / h); g.fillRect(0, y, e, 4); g.fillRect(w - e, y, e, 4); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-export function makeGhost() {
+const GHOST_LOOKS = [
+  { c: 0x2a1048, rim: 0xc7a2ff, skin: 0xcfc2e6, skinE: 0x5a3f94, light: 0x9a5cff, crown: true, sx: 1, sy: 1, hair: '#0c0616' },           // ตายโหง
+  { c: 0x2b3038, rim: 0xe6eeff, skin: 0xe2e6ee, skinE: 0x6a7488, light: 0xbcd0ff, crown: false, sx: 0.95, sy: 1, hair: '#d6dbe6' },       // สัมภเวสี
+  { c: 0x14301e, rim: 0xe0c870, skin: 0xb9c8a0, skinE: 0x4a5a2a, light: 0xd8c070, crown: true, sx: 1.1, sy: 0.95, hair: '#0f1a0c', urn: true }, // เฝ้าทรัพย์
+  { c: 0x2a2018, rim: 0xc8b49a, skin: 0x8a7a6a, skinE: 0x3a2a1a, light: 0xb07a50, crown: false, sx: 0.72, sy: 1.45, hair: '#1a120c', thin: true }, // เปรต
+];
+export function makeGhost(type = 0) {
+  const L = GHOST_LOOKS[type] || GHOST_LOOKS[0];
   const root = new THREE.Group();
   const body = new THREE.Group(); root.add(body);
-  const U = { uTime: { value: 0 }, uColor: { value: new THREE.Color(0x2a1048) }, uRim: { value: new THREE.Color(0xc7a2ff) }, uFlash: { value: 0 }, uAlpha: { value: 1 } };
+  const U = { uTime: { value: 0 }, uColor: { value: new THREE.Color(L.c) }, uRim: { value: new THREE.Color(L.rim) }, uFlash: { value: 0 }, uAlpha: { value: 1 } };
   const dressMat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: ghostVS, fragmentShader: ghostFS, transparent: true, side: THREE.DoubleSide, depthWrite: false });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xcfc2e6, emissive: 0x5a3f94, emissiveIntensity: 0.45, roughness: 0.55 });
-  const hairM = new THREE.MeshStandardMaterial({ map: gradTex('#0c0616', 'rgba(12,6,22,0)'), color: 0xffffff, transparent: true, roughness: 0.8, side: THREE.DoubleSide, depthWrite: false });
+  const skin = new THREE.MeshStandardMaterial({ color: L.skin, emissive: L.skinE, emissiveIntensity: 0.45, roughness: 0.55 });
+  const hairM = new THREE.MeshStandardMaterial({ map: gradTex(L.hair, 'rgba(12,6,22,0)'), color: 0xffffff, transparent: true, roughness: 0.8, side: THREE.DoubleSide, depthWrite: false });
   const gold = new THREE.MeshStandardMaterial({ color: 0xd9a845, emissive: 0x5a3a00, metalness: 0.7, roughness: 0.35 });
   const eyeM = new THREE.MeshBasicMaterial({ color: 0xf6ecff });
   const socketM = new THREE.MeshBasicMaterial({ color: 0x0a0414 });
@@ -275,8 +282,9 @@ export function makeGhost() {
 
   const headG = new THREE.Group(); headG.position.y = 2.56; body.add(headG);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 14), skin); head.scale.set(0.88, 1.12, 0.95); headG.add(head);
-  const crown = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 8), gold); crown.position.y = 0.27; headG.add(crown);
-  const crownBand = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.02, 4, 16), gold); crownBand.rotation.x = Math.PI / 2; crownBand.position.y = 0.15; headG.add(crownBand);
+  const crown = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 8), gold); crown.position.y = 0.27; headG.add(crown); crown.visible = L.crown;
+  const crownBand = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.02, 4, 16), gold); crownBand.rotation.x = Math.PI / 2; crownBand.position.y = 0.15; headG.add(crownBand); crownBand.visible = L.crown;
+  if (L.thin) { head.scale.set(0.6, 0.85, 0.7); const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), socketM); mouth.position.set(0, -0.08, 0.11); headG.add(mouth); }
   for (const sd of [-1, 1]) {
     const so = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), socketM); so.position.set(0.058 * sd, 0.02, 0.13); so.scale.set(1.3, 0.8, 0.6); headG.add(so);
     const e = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), eyeM); e.position.set(0.058 * sd, 0.02, 0.152); headG.add(e);
@@ -302,10 +310,16 @@ export function makeGhost() {
     for (let f = 0; f < 4; f++) { const claw = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.2, 4), skin); claw.position.set((f - 1.5) * 0.02, -0.63, 0.02); claw.rotation.x = Math.PI + 0.15; el.add(claw); }
     arms.push({ sh, el, s: sd });
   }
-  const light = new THREE.PointLight(0x9a5cff, 7, 11, 1.6); light.position.y = 1.8; root.add(light);
+  if (L.urn) { // treasure urn held at the chest
+    const urn = new THREE.Mesh(new THREE.LatheGeometry([0, 0.12, 0.17, 0.15, 0.09, 0.11].map((r, i) => new THREE.Vector2(r, i * 0.07)), 12), gold);
+    urn.position.set(0, 1.55, 0.32); body.add(urn);
+    const glow = new THREE.PointLight(0xffd27a, 2, 3, 2); glow.position.set(0, 1.9, 0.35); body.add(glow);
+  }
+  body.scale.set(L.sx, L.sy, L.sx);
+  const light = new THREE.PointLight(L.light, 7, 11, 1.6); light.position.y = 1.8; root.add(light);
   // phase-1 barrier: hex shield with soft glow
   const shield = new THREE.Mesh(new THREE.IcosahedronGeometry(1.55, 2), new THREE.MeshBasicMaterial({ color: 0x8f5cff, transparent: true, opacity: 0.14, wireframe: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  shield.position.y = 1.4; root.add(shield);
+  shield.position.y = 1.4 * L.sy; shield.scale.set(1, L.sy, 1); root.add(shield);
   // mist: soft sprites drifting up from the hem
   const cc = document.createElement('canvas'); cc.width = cc.height = 64; const cg = cc.getContext('2d');
   const rg = cg.createRadialGradient(32, 32, 0, 32, 32, 32); rg.addColorStop(0, 'rgba(255,255,255,0.9)'); rg.addColorStop(0.4, 'rgba(255,255,255,0.35)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
@@ -360,5 +374,6 @@ export function makeGhost() {
     shield.material.opacity = 0.12 + Math.sin(P.t * 3) * 0.04 + P.flash * 0.4;
     light.intensity = st.dead ? 0 : 7 + P.flash * 10;
   }
-  return { root, update, play, flash };
+  function setFade(a) { U.uAlpha.value = a; skin.transparent = a < 1; skin.opacity = a; hairM.opacity = a; ribbonMat.opacity = a; for (const m of mist) m.sp.visible = a > 0.5; light.visible = a > 0.3; }
+  return { root, update, play, flash, setFade };
 }
