@@ -757,7 +757,7 @@ function quitMatch() {
 function show(id, overlay = false) {
   for (const s of document.querySelectorAll('.screen')) if (!(overlay && s.id === 'hud')) s.classList.toggle('on', s.id === id);
   if (overlay) $(id).classList.add('on');
-  document.body.classList.toggle('playing', $('hud').classList.contains('on'));
+  const pl = $('hud').classList.contains('on'); document.body.classList.toggle('playing', pl); document.documentElement.classList.toggle('playing', pl);
 }
 // ---------------------------------------------------------------- character picker: live 3D preview + details + name tabs with portraits
 const PK = { r: null, scene: null, cam: null, holder: null, model: null, idx: 5, t: 0, thumbs: null, canvas: null, raf: 0, actT: 0, ghost: false };
@@ -888,18 +888,15 @@ const fullscreen = () => {
     const pr = req && req.call(el, { navigationUI: 'hide' });
     Promise.resolve(pr).then(() => { try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch (e) {} }).catch(() => {});
   } catch (e) {}
-  setTimeout(() => scrollTo(0, 1), 50);
 };
 if (IS_IOS && !STANDALONE) $('iosTip').style.display = 'block';
 // มือถือที่ยังมีแถบเบราว์เซอร์: ให้ปัดหน้าเมนูขึ้นเพื่อซ่อนแถบ (เบราว์เซอร์ซ่อนแถบเมื่อหน้าเลื่อน)
 const barShown = () => !STANDALONE && !isFull() && matchMedia('(pointer:coarse)').matches && innerHeight < Math.min(screen.width, screen.height) - 30;
 const tipCheck = () => { $('swipeTip').style.display = barShown() && !document.body.classList.contains('playing') && scrollY < 20 ? 'block' : 'none'; };
 addEventListener('scroll', tipCheck, { passive: true }); addEventListener('resize', tipCheck); setTimeout(tipCheck, 800);
-addEventListener('orientationchange', () => setTimeout(() => { scrollTo(0, 1); tipCheck(); }, 300));
+addEventListener('orientationchange', () => setTimeout(tipCheck, 300));
 if (STANDALONE) $('bFull').style.display = 'none';
 $('bFull').onclick = () => { if (IS_IOS && !document.documentElement.webkitRequestFullscreen && !document.documentElement.requestFullscreen) { $('iosTip').style.display = 'block'; return; } fullscreen(); };
-// ถ้าหลุดจากเต็มจอระหว่างเล่น (เช่น สลับแอป) แตะจอครั้งถัดไปจะขอเต็มจอใหม่
-addEventListener('pointerdown', () => { if (!isFull() && !STANDALONE && $('hud') && getComputedStyle($('hud')).display !== 'none') fullscreen(); }, { capture: true });
 $('bPlay').onclick = () => { audioInit(); SFX.click(); fullscreen(); buildCards(); show('select'); };
 $('bHow').onclick = () => { manual('story'); for (const x of document.querySelectorAll('#manTabs button')) x.classList.toggle('sel', x.dataset.t === 'story'); show('howto'); };
 $('bHowBack').onclick = () => show('menu');

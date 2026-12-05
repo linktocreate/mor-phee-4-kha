@@ -25,8 +25,8 @@ html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Kanit,Tah
 /* หน้าเว็บยาวกว่าจอเล็กน้อย ให้ปัดขึ้นแล้วเบราว์เซอร์มือถือซ่อนแถบที่อยู่ได้ */
 html{touch-action:pan-y}
 #scrollPad{height:calc(100vh + 160px);pointer-events:none}
-body.playing,body.playing *{touch-action:none!important}
-body.playing{overflow:hidden}
+html.playing,body.playing,body.playing *{touch-action:none!important}
+html.playing,body.playing{overflow:hidden}
 #swipeTip{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:60;background:rgba(43,26,74,.92);border:1px solid var(--gold);color:var(--gold);border-radius:12px;padding:6px 14px;font-size:14px;display:none;pointer-events:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
