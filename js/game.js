@@ -368,7 +368,12 @@ function buildChatMenu() {
     m.appendChild(b);
   });
 }
-const cdStyle = (id, v, max) => { $(id).querySelector('.cd').style.transform = `scaleY(${max ? Math.min(1, v / max) : 0})`; };
+const cdStyle = (id, v, max) => {
+  const el = $(id), f = max ? Math.max(0, Math.min(1, v / max)) : 0;
+  let n = el.querySelector('.cdn'); if (!n) { n = document.createElement('b'); n.className = 'cdn'; el.appendChild(n); }
+  el.classList.toggle('cooling', f > 0);
+  if (f > 0) { el.querySelector('.cd').style.setProperty('--p', (f * 100).toFixed(1) + '%'); const t = v >= 1 ? String(Math.ceil(v)) : v.toFixed(1); if (n.textContent !== t) n.textContent = t; }
+};
 let hudT = 0;
 function updateHud(dt) {
   const s = state(), g = amGhost(), me = myDog();
