@@ -536,8 +536,8 @@ function predict(dt) {
   if (g) {
     const gh = V.ghost;
     if (p.dashT > 0) { p.dashT -= dt; p.x += p.dx * 15 * dt; p.z += p.dz * 15 * dt; sp = 15; }
-    else if (gh.stunT > 0 || gh.windT > 0 || gh.dead) sp = 0;
-    else if (m) { sp = CFG.RUN * GHOSTS[gh.type].spd * (m.mag > 0.8 ? 1 : 0.65); p.x += m.x * sp * dt; p.z += m.z * sp * dt; p.h = angLerp(p.h, Math.atan2(m.x, m.z), 1 - Math.exp(-dt * 10)); }
+    else if (gh.stunT > 0 || gh.dead) sp = 0;
+    else if (m) { sp = CFG.RUN * GHOSTS[gh.type].spd * (m.mag > 0.8 ? 1 : 0.65) * (gh.windT > 0 ? CFG.G_WIND_MOVE : 1); p.x += m.x * sp * dt; p.z += m.z * sp * dt; p.h = angLerp(p.h, Math.atan2(m.x, m.z), 1 - Math.exp(-dt * 10)); }
     if (p.phaseT > 0) { p.phaseT -= dt; p.x = Math.max(BOUNDS.x0 + 1.2, Math.min(BOUNDS.x1 - 1.2, p.x)); p.z = Math.max(BOUNDS.z0 + 1.2, Math.min(BOUNDS.z1 - 1.2, p.z)); } else resolve(p, 0.7);
     gh.x = p.x; gh.z = p.z; gh.h = p.h; gh.sp = sp;
   } else {

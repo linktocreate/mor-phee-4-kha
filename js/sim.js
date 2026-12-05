@@ -5,7 +5,7 @@ export const CFG = {
   MATCH: 600, PREP: 5, SEAL: 45, CHEST: 3, REVIVE: 5, SELF_REV: 3, DOWN_WAIT: 30,
   RUN: 5.2, GHOST_K: 1.10, GHOST_HP: 150, DMG: 5, ATK_CD: 1.5, G_ATK_CD: 2,
   DODGE_CD: 8, BARK_CD: 15, BARK_STUN: 0.5, ANTI: 5, DOG_RANGE: 1.7, G_RANGE: 2.7,
-  DASH_CD: 20, SCREAM_CD: 35, HUMAN_WINDUP: 0.45,
+  DASH_CD: 20, SCREAM_CD: 35, HUMAN_WINDUP: 0.45, G_RANGE_H: 3.2, G_WIND_MOVE: 0.55,
 };
 export const DIFF = [
   { windup: 0.65, sense: 12, dashChance: 0.4, think: 0.6 },
@@ -370,7 +370,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
     // human-like reaction to the ghost's wind-up: a delay, and only sometimes
     const threat = !g.dead && gd < 3.2 && (g.windT > 0 || g.dashT > 0);
     if (threat) {
-      if (ai.reactAt == null) { ai.reactAt = S.t + rnd(0.22, 0.55); ai.reactDo = Math.random() < [0.2, 0.32, 0.5][S.diff ?? 1]; }
+      if (ai.reactAt == null) { ai.reactAt = S.t + rnd(0.22, 0.55); ai.reactDo = Math.random() < (g.ctl === 'bot' ? [0.2, 0.32, 0.5] : [0.15, 0.26, 0.4])[S.diff ?? 1]; }
       else if (ai.reactDo && S.t >= ai.reactAt) {
         ai.reactDo = false;
         if (d.cd.dodge <= 0 && Math.random() < 0.65) doDodge(d, Math.atan2(d.x - g.x, d.z - g.z) + rnd(-0.8, 0.8));
@@ -433,12 +433,27 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
   function ghostStrike(g) {
     const kind = g.windKind || 'atk'; g.windKind = 'atk'; g.invisT = 0;
     anim(g, 'strike', 0.3); if (kind === 'atk') g.cd.atk = CFG.G_ATK_CD;
-    const fx = Math.sin(g.h), fz = Math.cos(g.h);
+    const human = g.ctl !== 'bot' && kind === 'atk';
+    if (human) {
+      // aim assist for players: turn toward the closest dog in reach and lunge a little
+      let best = null, bk = 1e9;
+      for (const d of S.dogs) {
+        if (!alive(d) || (d.hidden && !(d.seenT > 0))) continue;
+        const k = dist(d, g); if (k > CFG.G_RANGE_H + 1.4) continue;
+        const da = Math.abs(((Math.atan2(d.x - g.x, d.z - g.z) - g.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        if (da < 1.9 && k < bk) { bk = k; best = d; }
+      }
+      if (best) {
+        g.h = Math.atan2(best.x - g.x, best.z - g.z);
+        if (bk > 1.6 && g.ctl !== 'remote') { const step = Math.min(bk - 1.4, 1.0); g.x += Math.sin(g.h) * step; g.z += Math.cos(g.h) * step; gResolve(g); }
+      }
+    }
+    const fx = Math.sin(g.h), fz = Math.cos(g.h), reach = human ? CFG.G_RANGE_H + (g.ctl === 'remote' ? 0.6 : 0.35) : CFG.G_RANGE + 0.35;
     const inShape = (d) => {
       const k = dist(d, g), dx = d.x - g.x, dz = d.z - g.z, along = dx * fx + dz * fz, dot = along / (k || 1);
       if (kind === 'slam') return k < 4.5;
       if (kind === 'line') return along > 0 && along < 6.5 && Math.abs(dx * fz - dz * fx) < 0.9;
-      return k < CFG.G_RANGE + 0.35 && dot > 0.1;
+      return k < reach && dot > (human ? -0.05 : 0.1);
     };
     if (kind === 'slam') { fxRing(g, 0xff6a5a, 9, 0.6, 0.2); fxBurst(g, 0xffb08a, 30, 0.3, 6); sfx('big'); }
     if (kind === 'line') { fxBurst({ x: g.x + fx * 4, z: g.z + fz * 4 }, 0xffb08a, 16, 1, 3); }
@@ -506,11 +521,11 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
       if (g.ctl !== 'remote') { g.x += g.dashDir.x * 15 * dt; g.z += g.dashDir.z * 15 * dt; gResolve(g); g.sp = 15; }
     }
     if (g.ctl === 'remote') { if (inp && inp.px != null) { g.x = inp.px; g.z = inp.pz; g.h = inp.h; g.sp = inp.sp; } }
-    else if (g.dashT <= 0 && g.windT <= 0) {
-      const moving = inp && inp.mag > 0.12, sp = CFG.RUN * GHOSTS[g.type].spd * (moving && inp.mag > 0.8 ? 1 : 0.65);
+    else if (g.dashT <= 0) {
+      const moving = inp && inp.mag > 0.12, sp = CFG.RUN * GHOSTS[g.type].spd * (moving && inp.mag > 0.8 ? 1 : 0.65) * (g.windT > 0 ? CFG.G_WIND_MOVE : 1);
       if (moving) { g.x += inp.mx * sp * dt; g.z += inp.mz * sp * dt; g.h = angLerp(g.h, Math.atan2(inp.mx, inp.mz), 1 - Math.exp(-dt * 10)); }
       gResolve(g); g.sp = moving ? sp : 0;
-    } else if (g.windT > 0) g.sp = 0;
+    }
     if (g.dashT > 0) dashContact(g);
     // lure stat: closest dog within 9m counts as being chased
     const near = S.dogs.filter(alive).sort((a, b) => dist(a, g) - dist(b, g))[0];
