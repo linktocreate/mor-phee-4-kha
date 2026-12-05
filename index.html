@@ -21,13 +21,7 @@
    LAYOUT: landscape only; HUD in the four corners, actions bottom-right, joystick bottom-left */
 :root{--bg:#150d2a;--panel:rgba(28,18,51,.88);--gold:#e0b45a;--ink:#f3ece0;--muted:#c9bedd;--red:#ff5a6a;--sa-l:env(safe-area-inset-left,0px);--sa-r:env(safe-area-inset-right,0px)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Kanit,Tahoma,sans-serif;overscroll-behavior:none}
-/* หน้าเว็บยาวกว่าจอเล็กน้อย ให้ปัดขึ้นแล้วเบราว์เซอร์มือถือซ่อนแถบที่อยู่ได้ */
-html{touch-action:pan-y}
-#scrollPad{height:calc(100vh + 160px);pointer-events:none}
-html.playing,body.playing,body.playing *{touch-action:none!important}
-html.playing,body.playing{overflow:hidden}
-#swipeTip{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:60;background:rgba(43,26,74,.92);border:1px solid var(--gold);color:var(--gold);border-radius:12px;padding:6px 14px;font-size:14px;display:none;pointer-events:none}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.4 Kanit,Tahoma,sans-serif;touch-action:none;overscroll-behavior:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .screen{position:fixed;inset:0;display:none;z-index:20}
@@ -89,9 +83,7 @@ button{font:inherit;color:inherit;cursor:pointer}
     <button class="btn primary" id="bOnline">ออนไลน์ 5 คน</button>
     <button class="btn" id="bTut">ฝึกเล่น (สาธิต)</button>
     <button class="btn" id="bHow">คู่มือ</button>
-    <button class="btn" id="bFull">⛶ เต็มจอ</button>
   </div>
-  <p class="small" id="iosTip" style="display:none;margin-top:8px;color:var(--gold)">iPhone/iPad: Safari ซ่อนแถบด้านบนให้ไม่ได้ · กดปุ่มแชร์ ⬆ → “เพิ่มไปยังหน้าจอโฮม” แล้วเปิดเกมจากไอคอน จะเต็มจอทุกครั้ง</p>
   <p class="small" style="margin-top:10px">คุณภาพภาพ:
     <span class="seg" id="qSeg"><button data-q="hi" class="sel">สวย</button> <button data-q="lo">ลื่น</button></span>
     &nbsp; เพลงประกอบ: <span class="seg" id="mSeg"><button data-m="1" class="sel">เปิด</button> <button data-m="0">ปิด</button></span></p>
@@ -289,7 +281,5 @@ button{font:inherit;color:inherit;cursor:pointer}
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
 </script>
 <script type="module" src="js/game.js"></script>
-<div id="scrollPad"></div>
-<div id="swipeTip">ปัดจอขึ้น ⬆ เพื่อซ่อนแถบเบราว์เซอร์</div>
 </body>
 </html>

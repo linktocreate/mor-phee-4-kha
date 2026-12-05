@@ -757,7 +757,6 @@ function quitMatch() {
 function show(id, overlay = false) {
   for (const s of document.querySelectorAll('.screen')) if (!(overlay && s.id === 'hud')) s.classList.toggle('on', s.id === id);
   if (overlay) $(id).classList.add('on');
-  const pl = $('hud').classList.contains('on'); document.body.classList.toggle('playing', pl); document.documentElement.classList.toggle('playing', pl);
 }
 // ---------------------------------------------------------------- character picker: live 3D preview + details + name tabs with portraits
 const PK = { r: null, scene: null, cam: null, holder: null, model: null, idx: 5, t: 0, thumbs: null, canvas: null, raf: 0, actT: 0, ghost: false };
@@ -877,26 +876,7 @@ segs('#dSeg', (d) => { SES.diff = +d.d; });
 segs('#mapSeg', (d) => { SES.map = d.m; });
 segs('#lMap', (d) => { if (SES.room && SES.meta?.host === ME) SES.room.setMeta({ map: d.m }); });
 segs('#lDiff', (d) => { SES.diff = +d.d; if (SES.room && SES.meta?.host === ME) SES.room.setMeta({ diff: SES.diff }); });
-const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const STANDALONE = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
-const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
-const fullscreen = () => {
-  if (STANDALONE || isFull()) return;
-  const el = document.documentElement;
-  try {
-    const req = el.requestFullscreen || el.webkitRequestFullscreen;
-    const pr = req && req.call(el, { navigationUI: 'hide' });
-    Promise.resolve(pr).then(() => { try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch (e) {} }).catch(() => {});
-  } catch (e) {}
-};
-if (IS_IOS && !STANDALONE) $('iosTip').style.display = 'block';
-// มือถือที่ยังมีแถบเบราว์เซอร์: ให้ปัดหน้าเมนูขึ้นเพื่อซ่อนแถบ (เบราว์เซอร์ซ่อนแถบเมื่อหน้าเลื่อน)
-const barShown = () => !STANDALONE && !isFull() && matchMedia('(pointer:coarse)').matches && innerHeight < Math.min(screen.width, screen.height) - 30;
-const tipCheck = () => { $('swipeTip').style.display = barShown() && !document.body.classList.contains('playing') && scrollY < 20 ? 'block' : 'none'; };
-addEventListener('scroll', tipCheck, { passive: true }); addEventListener('resize', tipCheck); setTimeout(tipCheck, 800);
-addEventListener('orientationchange', () => setTimeout(tipCheck, 300));
-if (STANDALONE) $('bFull').style.display = 'none';
-$('bFull').onclick = () => { if (IS_IOS && !document.documentElement.webkitRequestFullscreen && !document.documentElement.requestFullscreen) { $('iosTip').style.display = 'block'; return; } fullscreen(); };
+const fullscreen = () => { try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch (e) {} };
 $('bPlay').onclick = () => { audioInit(); SFX.click(); fullscreen(); buildCards(); show('select'); };
 $('bHow').onclick = () => { manual('story'); for (const x of document.querySelectorAll('#manTabs button')) x.classList.toggle('sel', x.dataset.t === 'story'); show('howto'); };
 $('bHowBack').onclick = () => show('menu');
