@@ -1218,7 +1218,7 @@ function nextTut() {
   if (!st) {
     $('tutK').textContent = 'ฝึกครบแล้ว'; $('tutT').textContent = 'เก่งมาก! คุณรู้วิธีเดิน เปิดกล่อง ฟื้นพลังอาคม เห่า หลบ ใช้ไอเทม ใช้สกิล ช่วยเพื่อน และปราบผีแล้ว';
     mk('เล่นกับ Bot', () => { endTut(); buildCards(); show('select'); }, true); mk('คู่มือ', () => { endTut(); manual('chars'); show('howto'); }); mk('เมนู', () => { endTut(); show('menu'); });
-    SFX.big(); R.arrow.visible = false; return;
+    SFX.big(); R.arrow.visible = false; clearTutHints(); return;
   }
   $('tutK').textContent = `ฝึกเล่น · ขั้นที่ ${TUT.i + 1} / ${TUT.steps.length}`; $('tutT').textContent = st.t;
   mk('ข้ามขั้นนี้', () => nextTut()); mk('ออกจากการฝึก', () => { endTut(); show('menu'); });
@@ -1269,7 +1269,8 @@ function tutGesture(st) {
     el.style.left = (r.left + r.width / 2) + 'px'; el.style.top = (r.top + r.height / 2) + 'px';
   } else { el.style.left = ''; el.style.top = ''; }
 }
-function endTut() { const ge = $('gest'); if (ge) { ge.className = ''; ge.dataset.m = ''; } if (R?.chev) R.chev.forEach((m) => { m.visible = false; });
+function clearTutHints() { const ge = $('gest'); if (ge) { ge.className = ''; ge.dataset.m = ''; ge.style.left = ''; ge.style.top = ''; } if (R?.chev) R.chev.forEach((m) => { m.visible = false; }); if (R) R.chevPath = null; }
+function endTut() { clearTutHints();
   TUT.on = false; $('tut').style.display = 'none'; document.querySelectorAll('.hl').forEach((e) => e.classList.remove('hl')); SIM = null; teardown(); }
 $('bTut').onclick = () => { audioInit(); fullscreen(); startTutorial(); };
 $('bMusic').onclick = () => { audioInit(); setMusic(!MUS.on); };
