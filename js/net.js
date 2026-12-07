@@ -13,8 +13,10 @@ export const firebaseConfig = {
 export function myId() {
   if (location.hash === '#fakenet') return 'p' + Math.random().toString(36).slice(2, 10); // tabs/iframes in one test browser
   let id = null;
-  try { id = sessionStorage.getItem('m4k-id'); } catch (e) {}
-  if (!id) { id = 'p' + Math.random().toString(36).slice(2, 10); try { sessionStorage.setItem('m4k-id', id); } catch (e) {} }
+  // kept in localStorage so a player who closes the app can come back into the same match
+  try { id = localStorage.getItem('m4k-id') || sessionStorage.getItem('m4k-id'); } catch (e) {}
+  if (!id) id = 'p' + Math.random().toString(36).slice(2, 10);
+  try { localStorage.setItem('m4k-id', id); } catch (e) {}
   return id;
 }
 
@@ -31,6 +33,7 @@ async function firebaseStore() {
     get: async (p) => (await db.get(R(p))).val(),
     on: (p, cb) => db.onValue(R(p), (s) => cb(s.val())),
     onDisconnectRemove: (p) => db.onDisconnect(R(p)).remove(),
+    onConn: (cb) => db.onValue(R('.info/connected'), (s) => cb(!!s.val())),
   };
 }
 function fakeStore() {
@@ -51,6 +54,7 @@ function fakeStore() {
     get: async (p) => getP(p) ?? null,
     on: (p, cb) => { const s = { p, cb }; subs.push(s); setTimeout(() => cb(getP(p) ?? null), 0); return () => subs.splice(subs.indexOf(s), 1); },
     onDisconnectRemove: () => {},
+    onConn: (cb) => { setTimeout(() => cb(true), 0); return () => {}; },
   };
 }
 let storeP = null;
@@ -74,7 +78,16 @@ export async function joinRoom(code, me) {
   const st = await getStore();
   const meta = await st.get(`rooms/${code}/meta`);
   if (!meta) throw new Error('ไม่พบห้องนี้');
-  if (meta.state !== 'lobby') throw new Error('ห้องนี้เริ่มเกมไปแล้ว');
+  if (meta.state !== 'lobby') {
+    // rejoin a match in progress if this player has a seat in it
+    const setup = await st.get(`rooms/${code}/setup`);
+    const dog = setup?.dogs?.find((d) => d.id === me.id), gh = setup?.ghost?.id === me.id ? setup.ghost : null;
+    if (!dog && !gh) throw new Error('ห้องนี้เริ่มเกมไปแล้ว');
+    const back = { ...me, side: gh ? 'ghost' : 'dog', role: dog ? dog.role : 0, gtype: gh ? gh.type || 0 : 0, t: me.t || Date.now() };
+    await st.set(`rooms/${code}/players/${me.id}`, back);
+    st.onDisconnectRemove(`rooms/${code}/players/${me.id}`);
+    return { ...meta, rejoin: true };
+  }
   const players = (await st.get(`rooms/${code}/players`)) || {};
   if (Object.keys(players).length >= 5 && !players[me.id]) throw new Error('ห้องเต็มแล้ว (5 คน)');
   await st.set(`rooms/${code}/players/${me.id}`, me);
@@ -94,6 +107,10 @@ export async function room(code) {
   const base = `rooms/${code}`;
   return {
     setMe: (id, patch) => st.update(`${base}/players/${id}`, patch),
+    putMe: (id, v) => { st.onDisconnectRemove(`${base}/players/${id}`); return st.set(`${base}/players/${id}`, v); },
+    getSetup: () => st.get(`${base}/setup`),
+    getMeta: () => st.get(`${base}/meta`),
+    onConn: (cb) => st.onConn(cb),
     setMeta: (patch) => st.update(`${base}/meta`, patch),
     leave: (id) => st.remove(`${base}/players/${id}`),
     close: () => Promise.all([st.remove(base), st.remove(`lobbies/${code}`).catch(() => {})]),

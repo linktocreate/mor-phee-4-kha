@@ -625,15 +625,20 @@ function step(dt) {
   const s = state(); if (!s || !R) return;
   // 1) simulation / networking
   if (SES.mode === 'solo' || SES.mode === 'host') {
-    if (!paused || SES.mode === 'host') {
+    if (net.wait && SES.mode === 'host') {
+      const ready = net.wait.ids.filter((id) => SES.players[id]?.ready === net.wait.round).length, key = `${ready}/${net.wait.ids.length}`;
+      if (key !== net.wait.last) { net.wait.last = key; SES.room.setMeta({ wait: { r: ready, n: net.wait.ids.length } }); }
+      if (ready >= net.wait.ids.length || performance.now() > net.wait.until) { net.wait = null; SES.room.setMeta({ wait: null }); SFX.chime(0.2); }
+    }
+    if ((!paused || SES.mode === 'host') && !(SES.mode === 'host' && net.wait)) {
       SIM.setInput(ME, inputRecord(false));
       SIM.step(dt);
       if (TUT.on) tutTick(dt);
       for (const e of SIM.ev) if (e.i > net.lastEv) { net.lastEv = e.i; handleEvent(e); }
-      if (SES.mode === 'host') {
-        net.snapAt -= dt;
-        if (net.snapAt <= 0) { net.snapAt = 0.1; SES.room.sendSnap(SIM.snapshot()).catch(() => {}); }
-      }
+    }
+    if (SES.mode === 'host') {
+      net.snapAt -= dt;
+      if (net.snapAt <= 0) { net.snapAt = 0.1; SES.room.sendSnap(SIM.snapshot()).catch(() => {}); }
     }
   } else if (V.got) {
     predict(dt);
@@ -643,7 +648,8 @@ function step(dt) {
   // 2) visuals
   for (const u of world.updaters) u(performance.now() / 1000, dt);
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('on'); }
-  $('prep').style.display = 'none'; $('storyCd').textContent = s.phase === 'prep' ? `เริ่มใน ${Math.ceil(s.prepT)}` : '';
+  $('prep').style.display = 'none'; const wt = SES.mode === 'host' ? (net.wait && { r: +net.wait.last.split('/')[0] || 0, n: net.wait.ids.length }) : SES.mode === 'client' ? SES.meta?.wait : null;
+  $('storyCd').textContent = s.phase === 'prep' ? (wt ? `รอเพื่อนโหลดเกม ${wt.r}/${wt.n}…` : `เริ่มใน ${Math.ceil(s.prepT)}`) : '';
   $('story').style.display = s.phase === 'prep' ? 'block' : 'none';
   if (R.prevPhase !== s.phase) {
     if (R.prevPhase === 'prep' && s.phase !== 'fight') { SFX.sting(0.35); SFX.boom(0.4); }
@@ -790,8 +796,11 @@ function startHostMatch() {
   const seats = Object.values(SES.players).map((p) => ({ id: p.id, name: p.name, side: p.side, role: p.role, gtype: p.gtype || 0, ctl: p.id === ME ? 'local' : 'remote' }));
   SIM = createSim({ seats, diff: SES.diff, map: SES.meta?.map || 'random' }); V = null; net.lastEv = 0; net.snapAt = 0;
   for (const d of SIM.dogs) d.lastIn = 0; SIM.ghost.lastIn = 0;
-  const setup = SIM.setup();
-  SES.room.setSetup(setup).then(() => SES.room.setMeta({ state: 'play', round: Date.now() })); SES.room.setLobby(null);
+  const setup = SIM.setup(), round = Date.now();
+  // nobody's clock runs until every player has loaded the map (or 15 s pass)
+  const others = Object.keys(SES.players).filter((id) => id !== ME);
+  net.wait = others.length ? { round, ids: others, until: performance.now() + 15000, last: '' } : null;
+  SES.room.setSetup(setup).then(() => SES.room.setMeta({ state: 'play', round, wait: net.wait ? { r: 0, n: others.length } : null })); SES.room.setLobby(null);
   buildMatch(setup);
   // remote inputs
   SES.offs.push(SES.room.onInputs((all) => { if (SIM) for (const id in all) if (id !== ME) SIM.setInput(id, all[id]); }));
@@ -801,6 +810,7 @@ function startHostMatch() {
 function startClientMatch(setup) {
   SES.mode = 'client'; initRenderer();
   SIM = null; buildMatch(setup); V = makeView(setup); net.lastEv = 0; net.lastIn = 0;
+  if (SES.meta?.round) SES.room.setMe(ME, { ready: SES.meta.round }).catch(() => {});
   const mine = setup.dogs.find((d) => d.id === ME);
   V.pred = { x: 0, z: 0, h: 0, sp: 0, dodgeT: 0, dashT: 0, dx: 0, dz: 0 };
   // first snapshot sets the predicted start position
@@ -975,7 +985,25 @@ $('bMenu').onclick = () => { if (SES.mode === 'solo') { SIM = null; teardown(); 
 // online
 try { $('nameIn').value = localStorage.getItem('m4k-name') || ''; } catch (e) {}
 const getName = () => { const n = ($('nameIn').value || '').trim().slice(0, 12) || 'ผู้เล่น'; try { localStorage.setItem('m4k-name', n); } catch (e) {} return n; };
-$('bOnline').onclick = () => { audioInit(); fullscreen(); $('onErr').textContent = ''; show('online'); };
+$('bOnline').onclick = () => { audioInit(); fullscreen(); $('onErr').textContent = ''; show('online'); checkRejoin(); };
+// a match this player dropped out of (closed the app, lost signal) can be rejoined
+async function checkRejoin() {
+  const b = $('bRejoin'); b.style.display = 'none';
+  let last = null; try { last = JSON.parse(localStorage.getItem('m4k-last') || 'null'); } catch (e) {}
+  if (!last || Date.now() - last.t > 3 * 3600e3 || SES.code) return;
+  try {
+    const r = await withTimeout(openRoom(last.code), 8000), meta = await withTimeout(r.getMeta(), 8000);
+    if (!meta || meta.state !== 'play' || meta.host === ME) return;
+    const setup = await withTimeout(r.getSetup(), 8000);
+    if (!(setup?.dogs?.some((d) => d.id === ME) || setup?.ghost?.id === ME)) return;
+    b.textContent = `กลับเข้าเกมที่ค้าง (ห้อง ${last.code})`; b.style.display = 'inline-flex';
+    b.onclick = async () => {
+      $('onErr').textContent = 'กำลังกลับเข้าเกม…';
+      try { await withTimeout(joinRoom(last.code, { id: ME, name: getName(), t: Date.now() }), 12000); lastRound = 0; await enterRoom(last.code); $('onErr').textContent = ''; }
+      catch (e) { $('onErr').textContent = 'กลับเข้าเกมไม่สำเร็จ: ' + (e.message || e); b.style.display = 'none'; }
+    };
+  } catch (e) {}
+}
 $('bOnBack').onclick = () => show('menu');
 $('bQuick').onclick = async () => {
   $('onErr').textContent = 'กำลังหาห้องที่เปิดรออยู่…';
@@ -1011,15 +1039,25 @@ async function enterRoom(code) {
   SES.code = code; SES.room = await openRoom(code); SES.players = {}; SES.meta = null;
   for (const off of SES.offs) off?.(); SES.offs = [];
   $('roomCode').textContent = code; $('lobErr').textContent = '';
-  SES.offs.push(SES.room.onPlayers((v) => { SES.players = v || {}; renderLobby(); if (SES.meta?.host === ME && SES.meta.state === 'lobby') SES.room.setLobby({ n: Object.keys(SES.players).length, t: Date.now() }); }));
+  SES.offs.push(SES.room.onPlayers((v) => { SES.players = v || {}; if (SES.players[ME]) SES.lastMe = SES.players[ME];
+    else if (SES.lastMe && (V || SIM) && SES.meta?.host !== ME && SES.code === code) SES.room.putMe(ME, SES.lastMe).catch(() => {}); // dropped by a network blip mid-match: put ourselves back
+    renderLobby(); if (SES.meta?.host === ME && SES.meta.state === 'lobby') SES.room.setLobby({ n: Object.keys(SES.players).length, t: Date.now() }); }));
   SES.offs.push(SES.room.onMeta((m) => onMeta(m)));
+  try { localStorage.setItem('m4k-last', JSON.stringify({ code, t: Date.now() })); } catch (e) {}
+  let wasOff = false;
+  SES.offs.push(SES.room.onConn((on) => {
+    if (!on) { wasOff = true; if (SES.mode === 'client' || SES.mode === 'host') feed('อินเทอร์เน็ตหลุด กำลังเชื่อมต่อใหม่…'); return; }
+    if (wasOff && SES.code === code && SES.players[ME] === undefined && SES.lastMe) { SES.room.putMe(ME, SES.lastMe).catch(() => {}); feed('เชื่อมต่อกลับมาแล้ว'); }
+    else if (wasOff) feed('เชื่อมต่อกลับมาแล้ว');
+    wasOff = false;
+  }));
   show('lobby');
 }
 let lastRound = 0;
 function onMeta(m) {
   const prev = SES.meta; SES.meta = m;
-  if (!m) { // room closed by host
-    if (SES.code) { cleanupRoomState(); show('online'); $('onErr').textContent = 'หัวห้องปิดห้องแล้ว'; }
+  if (!m) { // room closed by host (or the host lost connection)
+    if (SES.code) { const playing = !!(V || SIM); cleanupRoomState(); forgetRoom(); show('online'); $('onErr').textContent = playing ? 'หัวห้องหลุดการเชื่อมต่อ เกมรอบนี้จบแล้ว' : 'หัวห้องปิดห้องแล้ว'; }
     return;
   }
   if (m.diff != null) SES.diff = m.diff;
@@ -1076,9 +1114,10 @@ function backToLobby() {
   teardownMatchOnly(); show('lobby'); renderLobby();
 }
 function cleanupRoomState() { for (const off of SES.offs) off?.(); SES.offs = []; SIM = null; V = null; teardown(); SES.code = null; SES.room = null; SES.meta = null; }
+function forgetRoom() { try { localStorage.removeItem('m4k-last'); } catch (e) {} }
 async function leaveRoom() {
   const r = SES.room, host = SES.meta?.host === ME;
-  cleanupRoomState(); show('menu');
+  cleanupRoomState(); forgetRoom(); show('menu');
   try { if (r) { if (host) await r.close(); else await r.leave(ME); } } catch (e) {}
 }
 

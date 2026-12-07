@@ -616,13 +616,13 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
       tickTimers(d, dt);
       if (d.state === 'down') { d.downT -= dt; if (d.downT <= 0) { d.state = 'out'; feed(`${nm(d)} ออกจากรอบ`); } }
       // a remote human who stopped sending for 6s is handed to a bot
-      if (d.ctl === 'remote' && S.t - (d.lastIn || 0) > 6 && S.t > 8) { d.ctl = 'bot'; feed(`${nm(d)} หลุดการเชื่อมต่อ · Bot เล่นแทน`); }
+      if (d.ctl === 'remote' && S.t - (d.lastIn || 0) > 6 && S.t > 8) { d.ctl = 'bot'; d.wasRemote = true; feed(`${nm(d)} หลุดการเชื่อมต่อ · Bot เล่นแทน`); }
       if (d.ctl === 'bot') updateBot(d, dt); else updateHumanDog(d, dt);
     }
     for (const d of S.dogs) { const was = d.hidden; d.hidden = alive(d) && inHide(d) && d.sp < 3.6 && !d.chan && d.pendingHit == null; if (d.hidden && !was && d.ctl !== 'bot') float(d, 'ซ่อนตัว', '#a6e3a1', 1.6, d.idx); }
     const g = S.ghost;
     ghostTimers(g, dt);
-    if (g.ctl === 'remote' && S.t - (g.lastIn || 0) > 6 && S.t > 8) { g.ctl = 'bot'; feed('ผู้เล่นฝั่งผีหลุด · AI เล่นแทน'); }
+    if (g.ctl === 'remote' && S.t - (g.lastIn || 0) > 6 && S.t > 8) { g.ctl = 'bot'; g.wasRemote = true; feed('ผู้เล่นฝั่งผีหลุด · AI เล่นแทน'); }
     if (g.ctl === 'bot') updateBotGhost(g, dt); else updateHumanGhost(g, dt);
     for (const s of S.seals) { const who = S.dogs.filter((o) => alive(o) && o.chan?.obj === s); s.n = who.length; s.occ = who.length ? who[0].idx : null; }
     // discovery: dogs find a point within 9 m (shared by the team); the ghost finds it up close or hears dogs working on it
@@ -637,7 +637,11 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
   S.setInput = (id, inp) => {
     S.inputs[id] = inp;
     const e = S.dogs.find((d) => d.id === id) || (S.ghost.id === id ? S.ghost : null);
-    if (e) e.lastIn = S.t;
+    if (e) {
+      e.lastIn = S.t;
+      // a player who dropped out and came back takes their seat over from the bot again
+      if (e.wasRemote && e.ctl === 'bot') { e.ctl = 'remote'; e.wasRemote = false; feed(e === S.ghost ? "ผู้เล่นฝั่งผีกลับเข้าเกมแล้ว" : `${nm(e)} กลับเข้าเกมแล้ว`); }
+    }
   };
   // compact network snapshot
   const r2 = (v) => Math.round(v * 100) / 100;
