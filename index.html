@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>หมอผีสี่ขา – Prototype</title>
+<script>
+// auto-update: if a newer build is online than the page the phone has cached, reload once onto a fresh url
+window.BUILD = '1797171967';
+if (window.BUILD !== 'dev') fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((j) => {
+  if (j.v && j.v !== window.BUILD && !location.search.includes('v=' + j.v)) location.replace(location.pathname + '?v=' + j.v);
+}).catch(() => {});
+</script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -342,6 +349,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
 </script>
-<script type="module" src="js/game.js?v=1797171540"></script>
+<script type="module" src="js/game.js?v=1797171967"></script>
 </body>
 </html>
