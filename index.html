@@ -148,7 +148,7 @@ button{font:inherit;color:inherit;cursor:pointer}
     <div class="row"><span class="small" id="hostDiffWrap">AI ผี:
       <span class="seg" id="lDiff"><button data-d="0">ง่าย</button> <button data-d="1" class="sel">ปกติ</button> <button data-d="2">ยาก</button></span>
       แผนที่: <span class="seg" id="lMap"><button data-m="ayutthaya">อยุธยา</button> <button data-m="lanna">ล้านนา</button> <button data-m="random" class="sel">สุ่ม</button></span></span>
-      <button class="btn" id="bLeave">ออก</button><span class="small" id="waitT">รอหัวห้องกดเริ่ม</span><button class="btn primary" id="bLobStart">เริ่มเกม</button></div>
+      <button class="btn" id="bLeave">ออก</button><span class="small" id="waitT">รอหัวห้องกดเริ่ม</span><button class="btn gold" id="bReady">กดพร้อม</button><button class="btn primary" id="bLobStart">เริ่มเกม</button></div>
   </div>
   <div id="plist"></div>
   <span class="small">เลือกตัวของคุณ (หมาห้ามซ้ำกัน ผีมีได้คนเดียว)</span>
@@ -200,6 +200,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .act small{display:block;font-size:10px;font-weight:400;opacity:.8}
 #bChat{right:calc(222px + var(--sa-r));top:10px;width:52px;height:44px;border-radius:12px;font-size:14px;background:var(--panel)}
 #ctx{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);pointer-events:auto;min-width:170px;min-height:52px;padding:6px 20px;border-radius:14px;border:2px solid var(--gold);background:rgba(43,26,74,.9);font-weight:600;font-size:17px;display:none;overflow:hidden;touch-action:none}
+#plist .rdy,#plist .nrdy{display:block;margin-top:2px}
+#plist .rdy{color:#7fe3a0;font-weight:700}
+#plist .nrdy{color:#e8b86a}
+#bReady.on{background:#2f7a4a;border-color:#7fe3a0;color:#eafff0}
+#bLobStart:disabled{opacity:.45}
 #bSelfRev{position:relative;overflow:hidden;min-width:220px;min-height:48px;font-size:17px}
 #bSelfRev .pg{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,210,74,.55)}
 #bSelfRev span{position:relative}

@@ -1074,7 +1074,7 @@ function onMeta(m) {
     lastRound = m.round;
     const offS = SES.room.onSetup((setup) => { if (setup && (!V || V.setupRound !== m.round)) { offS?.(); startClientMatch(setup); if (V) V.setupRound = m.round; } });
   }
-  if (m.state === 'lobby' && prev && prev.state !== 'lobby') { teardownMatchOnly(); show('lobby'); renderLobby(); }
+  if (m.state === 'lobby' && prev && prev.state !== 'lobby') { SES.room.setMe(ME, { ready: false }).catch(() => {}); teardownMatchOnly(); show('lobby'); renderLobby(); } // new round: everyone presses ready again
   renderLobby();
 }
 function renderLobby() {
@@ -1085,7 +1085,9 @@ function renderLobby() {
     const p = pl[i], d = document.createElement('div'); d.className = 'panel';
     if (p) {
       d.append(Object.assign(document.createElement('b'), { textContent: (p.id === ME ? '★ ' : '') + p.name }));
-      d.append(Object.assign(document.createElement('span'), { className: 'small', textContent: (p.side === 'ghost' ? GHOSTS[p.gtype || 0].name : `${ROLES[p.role].nick} (${ROLES[p.role].name})`) + (p.id === SES.meta.host ? ' · หัวห้อง' : '') }));
+      d.append(Object.assign(document.createElement('span'), { className: 'small', textContent: (p.side === 'ghost' ? GHOSTS[p.gtype || 0].name : `${ROLES[p.role].nick} (${ROLES[p.role].name})`) }));
+      const host = p.id === SES.meta.host, ok = host || p.ready;
+      d.append(Object.assign(document.createElement('span'), { className: 'small ' + (ok ? 'rdy' : 'nrdy'), textContent: host ? '👑 หัวห้อง' : ok ? '✔ พร้อมแล้ว' : '… ยังไม่พร้อม' }));;
     } else d.append(Object.assign(document.createElement('span'), { className: 'small', textContent: 'ว่าง · Bot เล่นแทน' }));
     box.append(d);
   }
@@ -1098,7 +1100,7 @@ function renderLobby() {
       const free = ROLES.map((_, i) => i).find((i) => !takenDog.has(i));
       if (free !== undefined && !SES.fixing) {
         SES.fixing = true;
-        SES.room.setMe(ME, { side: 'dog', role: free, pickT: Date.now() }).finally(() => { SES.fixing = false; });
+        SES.room.setMe(ME, { side: 'dog', role: free, pickT: Date.now(), ready: false }).finally(() => { SES.fixing = false; });
         $('lobErr').textContent = me.side === 'ghost' ? 'มีเพื่อนเลือกผีไปก่อนแล้ว เลยเปลี่ยนคุณเป็นหมาให้ เลือกตัวใหม่ได้' : 'เพื่อนเลือกหมาตัวนี้ไปก่อนแล้ว เลยเปลี่ยนเป็นตัวที่ว่างให้';
       }
     }
@@ -1108,16 +1110,26 @@ function renderLobby() {
   const key = JSON.stringify([mySel, [...takenDog], ghostTaken]);
   if (SES.pickKey !== key || !$('pickLobby').firstChild) {
     SES.pickKey = key;
-    renderPicker('pickLobby', { selected: mySel, taken: takenDog, ghostTaken, onPick: (i) => SES.room.setMe(ME, i >= 6 ? { side: 'ghost', gtype: i - 6, pickT: Date.now() } : { side: 'dog', role: i, pickT: Date.now() }) });
+    renderPicker('pickLobby', { selected: mySel, taken: takenDog, ghostTaken, onPick: (i) => SES.room.setMe(ME, i >= 6 ? { side: 'ghost', gtype: i - 6, pickT: Date.now(), ready: false } : { side: 'dog', role: i, pickT: Date.now(), ready: false }) });
   }
+  // ready check: the host can start once every other player has pressed ready
+  const others = pl.filter((p) => p.id !== SES.meta.host), nReady = others.filter((p) => p.ready).length, allReady = nReady === others.length;
   $('bLobStart').style.display = isHost ? 'inline-flex' : 'none';
+  $('bLobStart').disabled = !allReady;
+  $('bLobStart').textContent = allReady ? 'เริ่มเกม' : `รอเพื่อนพร้อม ${nReady}/${others.length}`;
+  $('bReady').style.display = isHost ? 'none' : 'inline-flex';
+  $('bReady').classList.toggle('on', !!me?.ready);
+  $('bReady').textContent = me?.ready ? '✔ พร้อมแล้ว (กดเพื่อยกเลิก)' : 'กดพร้อม';
   $('waitT').style.display = isHost ? 'none' : 'inline';
+  $('waitT').textContent = me?.ready ? (allReady ? 'ทุกคนพร้อมแล้ว รอหัวห้องกดเริ่ม' : `รอเพื่อนพร้อม ${nReady}/${others.length}`) : 'เลือกตัวละครแล้วกด “พร้อม”';
   $('hostDiffWrap').style.visibility = isHost ? 'visible' : 'hidden';
   for (const b of document.querySelectorAll('#lDiff button')) b.classList.toggle('sel', +b.dataset.d === SES.diff);
   for (const b of document.querySelectorAll('#lMap button')) { b.classList.toggle('sel', b.dataset.m === (SES.meta.map || 'random')); b.disabled = !isHost; }
 }
+$('bReady').onclick = () => { const me = SES.players[ME]; if (me) SES.room.setMe(ME, { ready: !me.ready }); };
 $('bLobStart').onclick = () => {
   const pl = Object.values(SES.players);
+  if (pl.some((p) => p.id !== SES.meta.host && !p.ready)) { $('lobErr').textContent = 'ยังมีเพื่อนที่ยังไม่กดพร้อม'; return; }
   const dogs = pl.filter((p) => p.side === 'dog'); const roles = dogs.map((p) => p.role);
   if (new Set(roles).size !== roles.length) { $('lobErr').textContent = 'มีหมาบทบาทซ้ำกัน ให้เลือกใหม่ก่อน'; return; }
   if (pl.filter((p) => p.side === 'ghost').length > 1) { $('lobErr').textContent = 'ผีมีได้คนเดียว ให้อีกคนเปลี่ยนเป็นหมาก่อน'; return; }
