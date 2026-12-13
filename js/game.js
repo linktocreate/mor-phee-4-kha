@@ -4,10 +4,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { makeDog, makeGhost } from './models.js?v=1797170140';
-import { buildWorld, buildChest, resolve, los, setMap, MAPS, BOUNDS, BOXES, CIRCLES, runeTexture, findPath } from './world.js?v=1797170140';
-import { createSim, CFG, ROLES, ITEMS, ITEM_DESC, CHATS, GHOST_INFO, GHOSTS, ctxTargetFor, speedOf, dist, angLerp } from './sim.js?v=1797170140';
-import { myId, createRoom, joinRoom, findOpenRoom, room as openRoom } from './net.js?v=1797170140';
+import { makeDog, makeGhost } from './models.js?v=1797170276';
+import { buildWorld, buildChest, resolve, los, setMap, MAPS, BOUNDS, BOXES, CIRCLES, runeTexture, findPath } from './world.js?v=1797170276';
+import { createSim, CFG, ROLES, ITEMS, ITEM_DESC, CHATS, GHOST_INFO, GHOSTS, ctxTargetFor, speedOf, dist, angLerp } from './sim.js?v=1797170276';
+import { myId, createRoom, joinRoom, findOpenRoom, room as openRoom } from './net.js?v=1797170276';
 
 const $ = (id) => document.getElementById(id);
 const AUTO = location.hash === '#autotest';
@@ -1123,6 +1123,7 @@ function renderLobby() {
   $('waitT').style.display = isHost ? 'none' : 'inline';
   $('waitT').textContent = me?.ready ? (allReady ? 'ทุกคนพร้อมแล้ว รอหัวห้องกดเริ่ม' : `รอเพื่อนพร้อม ${nReady}/${others.length}`) : 'เลือกตัวละครแล้วกด “พร้อม”';
   $('hostDiffWrap').style.visibility = isHost ? 'visible' : 'hidden';
+  $('diffPart').style.display = pl.length >= 5 ? 'none' : ''; // a full room has no bots, so no bot difficulty to pick
   for (const b of document.querySelectorAll('#lDiff button')) b.classList.toggle('sel', +b.dataset.d === SES.diff);
   for (const b of document.querySelectorAll('#lMap button')) { b.classList.toggle('sel', b.dataset.m === (SES.meta.map || 'random')); b.disabled = !isHost; }
 }
