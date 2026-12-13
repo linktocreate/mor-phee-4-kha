@@ -13,17 +13,17 @@ export const DIFF = [
   { windup: 0.36, sense: 20, dashChance: 1, think: 0.2 },
 ];
 export const ROLES = [
-  { id: 'soldier', name: 'ทหาร', breed: 'ไทยหลังอาน (สีสวาด)', hp: 4, cd: 45, skill: 'เกราะ', passive: 'พลังชีวิต 4 ขีด', active: 'เกราะกันโจมตี 1 ครั้ง ภายใน 5 วิ', sw: '#2a2120',
+  { id: 'soldier', nick: 'ไอ้มอม', name: 'ทหาร', breed: 'ไทยหลังอาน (สีสวาด)', hp: 4, cd: 45, skill: 'เกราะ', passive: 'พลังชีวิต 4 ขีด', active: 'เกราะกันโจมตี 1 ครั้ง ภายใน 5 วิ', sw: '#2a2120',
     look: { coat: 0x5d6270, coat2: 0x7a7f8c, dark: 0x22242b, accent: 0x55663a, gear: 'vest', ridge: true, lean: true } },
-  { id: 'nurse', name: 'พยาบาล', breed: 'หมาวัดพื้นบ้าน (ขาวนวล)', hp: 3, cd: 60, skill: 'รักษา', passive: 'ฟื้นตัวเองได้ 1 ครั้ง', active: 'รักษาเพื่อนใกล้ ๆ 1 ขีด', sw: '#d9a45a',
+  { id: 'nurse', nick: 'ไอ้นวล', name: 'พยาบาล', breed: 'หมาวัดพื้นบ้าน (ขาวนวล)', hp: 3, cd: 60, skill: 'รักษา', passive: 'ฟื้นตัวเองได้ 1 ครั้ง', active: 'รักษาเพื่อนใกล้ ๆ 1 ขีด', sw: '#d9a45a',
     look: { coat: 0xe9dfcc, coat2: 0xf6efe2, dark: 0x3a2a20, accent: 0xb8333f, gear: 'medic', curl: true } },
-  { id: 'fighter', name: 'นักสู้', breed: 'บางแก้ว', hp: 3, cd: 25, skill: 'กรงเล็บ', passive: 'ช่วงสู้กลับ ดาเมจ +50%', active: 'กรงเล็บ 15 ดาเมจ', sw: '#9b5a33',
+  { id: 'fighter', nick: 'ไอ้ปุย', name: 'นักสู้', breed: 'บางแก้ว', hp: 3, cd: 25, skill: 'กรงเล็บ', passive: 'ช่วงสู้กลับ ดาเมจ +50%', active: 'กรงเล็บ 15 ดาเมจ', sw: '#9b5a33',
     look: { coat: 0xf3eee4, coat2: 0xfaf7f0, dark: 0x3a2c24, accent: 0x7a1f2a, gear: 'scarf', saddle: true, ruff: true, fluffy: true, curl: true, earDark: true } },
-  { id: 'detective', name: 'นักสืบ', breed: 'หมาสี่ตา', hp: 3, cd: 45, skill: 'เผยผี', passive: 'เห็นตำแหน่งเพื่อนบนแผนที่', active: 'เผยตำแหน่งผีให้ทีม 5 วิ', sw: '#1d1b22',
+  { id: 'detective', nick: 'ไอ้สี่ตา', name: 'นักสืบ', breed: 'หมาสี่ตา', hp: 3, cd: 45, skill: 'เผยผี', passive: 'เห็นตำแหน่งเพื่อนบนแผนที่', active: 'เผยตำแหน่งผีให้ทีม 5 วิ', sw: '#1d1b22',
     look: { coat: 0x1b1819, coat2: 0xb8743a, dark: 0x0e0c0c, accent: 0x6b4a8a, gear: 'hat', brows: true, socks: true, mask: true, curl: true } },
-  { id: 'runner', name: 'นักวิ่ง', breed: 'ไทยหลังอาน (สีแดง)', hp: 3, cd: 30, skill: 'เร่งฝีเท้า', passive: 'ความเร็ว +15%', active: 'เร่งความเร็ว +25% นาน 5 วิ', sw: '#8a8f9c',
+  { id: 'runner', nick: 'ไอ้แดง', name: 'นักวิ่ง', breed: 'ไทยหลังอาน (สีแดง)', hp: 3, cd: 30, skill: 'เร่งฝีเท้า', passive: 'ความเร็ว +15%', active: 'เร่งความเร็ว +25% นาน 5 วิ', sw: '#8a8f9c',
     look: { coat: 0xa9582c, coat2: 0xc27a48, dark: 0x2e1a10, accent: 0x9a7a3a, gear: 'goggles', ridge: true, lean: true, mask: true } },
-  { id: 'mystic', name: 'จอมอาคม', breed: 'หมาวัดขนดำ', hp: 3, cd: 40, skill: 'ยันต์', passive: 'ฟื้นพลังอาคมเร็วขึ้น 25%', active: 'ยันต์หยุดผี 3 วิ', sw: '#c98b4a',
+  { id: 'mystic', nick: 'ไอ้ดำ', name: 'จอมอาคม', breed: 'หมาวัดขนดำ', hp: 3, cd: 40, skill: 'ยันต์', passive: 'ฟื้นพลังอาคมเร็วขึ้น 25%', active: 'ยันต์หยุดผี 3 วิ', sw: '#c98b4a',
     look: { coat: 0x1e1b1f, coat2: 0x34303a, dark: 0x0d0b0e, accent: 0x3a1a4a, gear: 'beads', eye: 0x9a5cff, curl: true } },
 ];
 export const GHOSTS = [
@@ -88,7 +88,7 @@ export function createSim({ seats, diff = 1, auto = false, tutorial = false, map
   const dogSeats = seats.filter((s) => s.side === 'dog');
   const used = new Set(dogSeats.map((s) => s.role));
   const free = ROLES.map((r, i) => i).filter((i) => !used.has(i)).sort(() => Math.random() - 0.5);
-  while (dogSeats.length < (tutorial ? 2 : 4)) { const r = free.shift(); dogSeats.push({ id: 'bot' + dogSeats.length, name: ROLES[r].name, side: 'dog', role: r, ctl: 'bot' }); }
+  while (dogSeats.length < (tutorial ? 2 : 4)) { const r = free.shift(); dogSeats.push({ id: 'bot' + dogSeats.length, name: ROLES[r].nick, side: 'dog', role: r, ctl: 'bot' }); }
   S.dogs = dogSeats.map((s, i) => {
     const r = ROLES[s.role];
     return {

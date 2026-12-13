@@ -417,7 +417,7 @@ function configureButtons() {
   for (const id of ['bDodge', 'bItem']) $(id).style.display = g ? 'none' : 'flex';
   $('vig').style.display = g ? 'none' : 'block';
   const me = myDog();
-  $('meName').textContent = g ? GT.name : ROLES[me.role].name;
+  $('meName').textContent = g ? GT.name : `${ROLES[me.role].nick} · ${ROLES[me.role].name}`;
   $('meRole').textContent = g ? 'ฝ่ายผี' : ROLES[me.role].breed;
   $('gbar').style.display = g ? 'block' : 'none';
   $('feed').innerHTML = '';
@@ -927,7 +927,7 @@ function pkDetails(el, idx) {
     return;
   }
   const r = ROLES[idx];
-  h('h3', '', r.name); h('div', 'br', r.breed);
+  h('h3', '', `${r.nick} · ${r.name}`); h('div', 'br', r.breed);
   bars([['พลังชีวิต', r.hp / 4, `${r.hp} ขีด`], ['ความเร็ว', (r.id === 'runner' ? 1.15 : 1) / 1.15, r.id === 'runner' ? '115%' : '100%'], ['ฟื้นพลังอาคม', (r.id === 'mystic' ? 1.25 : 1) / 1.25, r.id === 'mystic' ? '125%' : '100%']]);
   sk('ติดตัว:', r.passive);
   sk(`สกิล "${r.skill}" (${r.cd} วิ):`, r.active);
@@ -951,7 +951,7 @@ function renderPicker(id, opts) {
     const b = document.createElement('button'); const taken = i >= 6 ? opts.ghostTaken : opts.taken?.has(i);
     b.className = (i === sel ? 'sel ' : '') + (taken ? 'taken' : '');
     const img = document.createElement('img'); img.src = thumbs[i]; img.alt = '';
-    b.append(img, Object.assign(document.createElement('span'), { textContent: i >= 6 ? GHOSTS[i - 6].name : ROLES[i].name }));
+    b.append(img, Object.assign(document.createElement('span'), { textContent: i >= 6 ? GHOSTS[i - 6].name : ROLES[i].nick }));
     if (taken) b.append(Object.assign(document.createElement('small'), { textContent: 'มีคนเลือกแล้ว' }));
     b.onclick = () => { if (taken) { pkSetModel(i); pkDetails(pd, i); return; } SFX.click(); opts.onPick(i); };
     tabs.append(b);
@@ -1077,7 +1077,7 @@ function renderLobby() {
     const p = pl[i], d = document.createElement('div'); d.className = 'panel';
     if (p) {
       d.append(Object.assign(document.createElement('b'), { textContent: (p.id === ME ? '★ ' : '') + p.name }));
-      d.append(Object.assign(document.createElement('span'), { className: 'small', textContent: (p.side === 'ghost' ? GHOSTS[p.gtype || 0].name : ROLES[p.role].name) + (p.id === SES.meta.host ? ' · หัวห้อง' : '') }));
+      d.append(Object.assign(document.createElement('span'), { className: 'small', textContent: (p.side === 'ghost' ? GHOSTS[p.gtype || 0].name : `${ROLES[p.role].nick} (${ROLES[p.role].name})`) + (p.id === SES.meta.host ? ' · หัวห้อง' : '') }));
     } else d.append(Object.assign(document.createElement('span'), { className: 'small', textContent: 'ว่าง · Bot เล่นแทน' }));
     box.append(d);
   }
@@ -1191,7 +1191,7 @@ function manual(tab) {
     card('สกิล · ไอเทม · แชท', ['สกิล: แตกต่างตามสายพันธุ์ (ดูแท็บตัวละคร)', 'ไอเทม: ถือได้ 1 ชิ้น ใช้ครั้งเดียว', 'แชท: ข้อความด่วนถึงทีม "มาช่วยหน่อย!" เรียก Bot มาหาได้']);
   } else if (tab === 'chars') {
     const th = pkThumbs();
-    ROLES.forEach((r, ri) => card(`${r.name} · ${r.breed}`, [`ติดตัว: ${r.passive}`, `สกิล "${r.skill}": ${r.active} (คูลดาวน์ ${r.cd} วิ)`, ROLE_TIPS[r.id]],
+    ROLES.forEach((r, ri) => card(`${r.nick} · ${r.name} · ${r.breed}`, [`ติดตัว: ${r.passive}`, `สกิล "${r.skill}": ${r.active} (คูลดาวน์ ${r.cd} วิ)`, ROLE_TIPS[r.id]],
       [`พลังชีวิต ${r.hp}`, `ความเร็ว ${r.id === 'runner' ? '115%' : '100%'}`, r.id === 'mystic' ? 'ฟื้นพลังอาคม 125%' : 'ฟื้นพลังอาคม 100%'], th[ri]));
     GHOSTS.forEach((G, gi) => card(`${G.name} (ฝ่ายผี)`, ['โจมตี: ชูมือแล้วตีทุกตัวด้านหน้า (มีพัดแดงเตือน)', `${G.s1}: ${G.s1d} (คูลดาวน์ ${G.c1} วิ)`, `${G.s2}: ${G.s2d} (คูลดาวน์ ${G.c2} วิ)`, `จุดอ่อน: ${G.weak}`, G.tip],
       [`พลัง ${G.hp}`, `ความเร็ว ${Math.round(G.spd * 100)}%`, 'ทำร้ายไม่ได้จนอาคมครบ'], th[6 + gi]));
