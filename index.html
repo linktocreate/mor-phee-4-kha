@@ -74,6 +74,17 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tabs button.sel{border-color:var(--gold);color:var(--gold);background:#2d2050}
 .tabs button.taken{opacity:.4}
 .tabs button small{font-size:10px;color:var(--muted)}
+/* dogs and ghosts look different in the picker */
+.tabs .grp{flex:0 0 auto;writing-mode:vertical-rl;transform:rotate(180deg);display:flex;align-items:center;justify-content:center;padding:6px 3px;border-radius:10px;font-size:12px;font-weight:700;letter-spacing:1px}
+.tabs .grp.dog{background:#3a2a12;color:#f0c46a;border:1px solid #a07a30}
+.tabs .grp.ghost{background:#2a1450;color:#d8b8ff;border:1px solid #8a5ad8;margin-left:8px}
+.tabs button.dog{border-color:#7a5a26;background:#271d12}
+.tabs button.dog img{background:#1e150b}
+.tabs button.ghost{border-color:#5f3fa6;background:#1c1238}
+.tabs button.ghost img{background:radial-gradient(circle at 50% 70%,#3b1f6e,#120a24)}
+.tabs button.ghost span{color:#d8c4ff}
+.tabs button.dog.sel{border-color:#f0c46a;color:#f0c46a;background:#3a2a12;box-shadow:0 0 10px rgba(240,196,106,.45)}
+.tabs button.ghost.sel{border-color:#c7a2ff;color:#e8d8ff;background:#2e1a58;box-shadow:0 0 12px rgba(167,120,255,.6)}
 </style>
 <section id="menu" class="screen on">
   <h1>หมอผีสี่ขา</h1>
@@ -325,6 +336,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
 </script>
-<script type="module" src="js/game.js?v=1797170276"></script>
+<script type="module" src="js/game.js?v=1797170406"></script>
 </body>
 </html>

@@ -4,10 +4,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { makeDog, makeGhost } from './models.js?v=1797170276';
-import { buildWorld, buildChest, resolve, los, setMap, MAPS, BOUNDS, BOXES, CIRCLES, runeTexture, findPath } from './world.js?v=1797170276';
-import { createSim, CFG, ROLES, ITEMS, ITEM_DESC, CHATS, GHOST_INFO, GHOSTS, ctxTargetFor, speedOf, dist, angLerp } from './sim.js?v=1797170276';
-import { myId, createRoom, joinRoom, findOpenRoom, room as openRoom } from './net.js?v=1797170276';
+import { makeDog, makeGhost } from './models.js?v=1797170406';
+import { buildWorld, buildChest, resolve, los, setMap, MAPS, BOUNDS, BOXES, CIRCLES, runeTexture, findPath } from './world.js?v=1797170406';
+import { createSim, CFG, ROLES, ITEMS, ITEM_DESC, CHATS, GHOST_INFO, GHOSTS, ctxTargetFor, speedOf, dist, angLerp } from './sim.js?v=1797170406';
+import { myId, createRoom, joinRoom, findOpenRoom, room as openRoom } from './net.js?v=1797170406';
 
 const $ = (id) => document.getElementById(id);
 const AUTO = location.hash === '#autotest';
@@ -956,8 +956,9 @@ function renderPicker(id, opts) {
   tag.textContent = sel >= 6 ? 'ฝ่ายผี' : 'ฝ่ายหมา';
   pkDetails(pd, sel);
   for (let i = 0; i < 10; i++) {
+    if (i === 0 || i === 6) { const g = document.createElement('div'); g.className = 'grp ' + (i ? 'ghost' : 'dog'); g.textContent = i ? 'ฝ่ายผี' : 'ฝ่ายหมา'; tabs.append(g); }
     const b = document.createElement('button'); const taken = i >= 6 ? opts.ghostTaken : opts.taken?.has(i);
-    b.className = (i === sel ? 'sel ' : '') + (taken ? 'taken' : '');
+    b.className = (i >= 6 ? 'ghost ' : 'dog ') + (i === sel ? 'sel ' : '') + (taken ? 'taken' : '');
     const img = document.createElement('img'); img.src = thumbs[i]; img.alt = '';
     b.append(img, Object.assign(document.createElement('span'), { textContent: i >= 6 ? GHOSTS[i - 6].name : ROLES[i].nick }));
     if (taken) b.append(Object.assign(document.createElement('small'), { textContent: 'มีคนเลือกแล้ว' }));
