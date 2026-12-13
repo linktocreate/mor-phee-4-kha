@@ -33,10 +33,18 @@ export function makeDog(c) {
   const chest = mesh(new THREE.SphereGeometry(0.215, 8, 6), coat2);
   chest.position.set(0, -0.03, 0.2); chest.scale.set(0.95, 1, 0.9);
   torso.add(chest);
-  if (c.saddle) { // dark saddle marking (doberman / collie / husky)
+  if (c.lean) torso.scale.set(0.88, 0.95, 1.04);           // slim, athletic build (Thai Ridgeback)
+  if (c.ridge) { // the ridge of hair growing the wrong way along the spine
+    const rg = mesh(new THREE.BoxGeometry(0.06, 0.035, 0.46), mat(c.dark)); rg.position.set(0, 0.2, -0.02); torso.add(rg);
+    for (const k of [-1, 1]) { const w = mesh(new THREE.SphereGeometry(0.035, 6, 4), mat(c.dark)); w.position.set(0.025 * k, 0.205, 0.2); torso.add(w); }
+  }
+  if (c.saddle) { // darker patch on the back (Bangkaew)
     const s = mesh(new THREE.CapsuleGeometry(0.205, 0.3, 3, 8), dark);
     s.rotation.x = Math.PI / 2; s.position.set(0, 0.03, -0.05); s.scale.set(1.02, 1, 0.95);
     torso.add(s);
+  }
+  if (c.ruff) { // thick fluffy mane around the neck (Bangkaew)
+    const ruff = mesh(new THREE.SphereGeometry(0.2, 9, 7), coat2); ruff.position.set(0, 0.07, 0.3); ruff.scale.set(1.1, 1.05, 0.75); torso.add(ruff);
   }
   // gear by role
   const gear = new THREE.Group(); torso.add(gear);
@@ -70,6 +78,7 @@ export function makeDog(c) {
   const jawM = mesh(new THREE.BoxGeometry(0.1, 0.035, 0.15), coat2); jawM.position.set(0, 0, 0.07); jaw.add(jawM);
   for (const s of [-1, 1]) {
     const e = mesh(new THREE.SphereGeometry(0.024, 6, 4), eyeM, false); e.position.set(0.065 * s, 0.035, 0.115); head.add(e);
+    if (c.brows) { const b = mesh(new THREE.SphereGeometry(0.022, 6, 4), coat2, false); b.position.set(0.06 * s, 0.085, 0.11); b.scale.set(1.2, 0.8, 0.6); head.add(b); } // "four eyes": tan spots above the eyes
     const ear = new THREE.Group(); ear.position.set(0.075 * s, 0.11, -0.02); head.add(ear);
     const earM = mesh(new THREE.ConeGeometry(0.055, c.floppy ? 0.13 : 0.15, 4), c.earDark ? dark : coat);
     earM.position.y = 0.065; ear.add(earM);
@@ -89,6 +98,8 @@ export function makeDog(c) {
   const tail = new THREE.Group(); tail.position.set(0, 0.1, -0.32); torso.add(tail);
   const tailM = mesh(new THREE.ConeGeometry(c.fluffy ? 0.07 : 0.045, 0.32, 5), c.tailTip ? coat2 : coat);
   tailM.rotation.x = -Math.PI / 2; tailM.position.z = -0.15; tail.add(tailM);
+  const tailBase = c.curl ? 0.85 : 0; // Thai dogs carry the tail curled up over the back
+  if (c.curl) { const tip = mesh(new THREE.ConeGeometry(c.fluffy ? 0.05 : 0.034, 0.16, 5), c.tailTip ? coat2 : coat); tip.position.set(0, 0.06, -0.3); tip.rotation.x = Math.PI * 0.15; tail.add(tip); }
 
   // legs: FL, FR, HL, HR
   const legs = [];
@@ -203,7 +214,7 @@ export function makeDog(c) {
     torso.rotation.x = S.tpx; torso.rotation.z = S.trz;
     neck.rotation.x = S.hx; neck.rotation.y = S.hy;
     jaw.rotation.x = S.jaw;
-    tail.rotation.x = S.tailX; tail.rotation.y = S.tailY;
+    tail.rotation.x = S.tailX + tailBase * Math.max(0, 1 - Math.max(0, S.tailX - 0.7)); tail.rotation.y = S.tailY;
   }
 
   return { root, update, play, setTint(v) { for (const m of [coat, coat2, dark]) m.emissive.setRGB(v, v * 0.7, v * 0.15); } };
