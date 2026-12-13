@@ -793,7 +793,15 @@ function startSolo() {
 }
 function startHostMatch() {
   SES.mode = 'host'; initRenderer();
-  const seats = Object.values(SES.players).map((p) => ({ id: p.id, name: p.name, side: p.side, role: p.role, gtype: p.gtype || 0, ctl: p.id === ME ? 'local' : 'remote' }));
+  const order = Object.values(SES.players).sort((a, b) => (a.pickT || a.t || 0) - (b.pickT || b.t || 0));
+  const usedR = new Set(), seats = []; let ghostOn = false;
+  for (const p of order) {
+    let side = p.side, role = p.role;
+    if (side === 'ghost' && ghostOn) side = 'dog';
+    if (side === 'dog' && (role == null || usedR.has(role))) role = ROLES.map((_, i) => i).find((i) => !usedR.has(i));
+    if (side === 'ghost') ghostOn = true; else usedR.add(role);
+    seats.push({ id: p.id, name: p.name, side, role, gtype: p.gtype || 0, ctl: p.id === ME ? 'local' : 'remote' });
+  }
   SIM = createSim({ seats, diff: SES.diff, map: SES.meta?.map || 'random' }); V = null; net.lastEv = 0; net.snapAt = 0;
   for (const d of SIM.dogs) d.lastIn = 0; SIM.ghost.lastIn = 0;
   const setup = SIM.setup(), round = Date.now();
@@ -1083,12 +1091,24 @@ function renderLobby() {
   }
   const me = SES.players[ME];
   const takenDog = new Set(pl.filter((p) => p.id !== ME && p.side === 'dog').map((p) => p.role));
+  if (me && SES.meta?.state === 'lobby') {
+    const before = (o) => (o.pickT || o.t || 0) < (me.pickT || me.t || 0) || ((o.pickT || o.t || 0) === (me.pickT || me.t || 0) && o.id < ME);
+    const clash = pl.some((o) => o.id !== ME && o.side === me.side && (me.side === 'ghost' || o.role === me.role) && before(o));
+    if (clash) {
+      const free = ROLES.map((_, i) => i).find((i) => !takenDog.has(i));
+      if (free !== undefined && !SES.fixing) {
+        SES.fixing = true;
+        SES.room.setMe(ME, { side: 'dog', role: free, pickT: Date.now() }).finally(() => { SES.fixing = false; });
+        $('lobErr').textContent = me.side === 'ghost' ? 'มีเพื่อนเลือกผีไปก่อนแล้ว เลยเปลี่ยนคุณเป็นหมาให้ เลือกตัวใหม่ได้' : 'เพื่อนเลือกหมาตัวนี้ไปก่อนแล้ว เลยเปลี่ยนเป็นตัวที่ว่างให้';
+      }
+    }
+  }
   const ghostTaken = pl.some((p) => p.id !== ME && p.side === 'ghost');
   const mySel = me ? (me.side === 'ghost' ? 6 + (me.gtype || 0) : me.role) : 0;
   const key = JSON.stringify([mySel, [...takenDog], ghostTaken]);
   if (SES.pickKey !== key || !$('pickLobby').firstChild) {
     SES.pickKey = key;
-    renderPicker('pickLobby', { selected: mySel, taken: takenDog, ghostTaken, onPick: (i) => SES.room.setMe(ME, i >= 6 ? { side: 'ghost', gtype: i - 6 } : { side: 'dog', role: i }) });
+    renderPicker('pickLobby', { selected: mySel, taken: takenDog, ghostTaken, onPick: (i) => SES.room.setMe(ME, i >= 6 ? { side: 'ghost', gtype: i - 6, pickT: Date.now() } : { side: 'dog', role: i, pickT: Date.now() }) });
   }
   $('bLobStart').style.display = isHost ? 'inline-flex' : 'none';
   $('waitT').style.display = isHost ? 'none' : 'inline';
@@ -1100,7 +1120,8 @@ $('bLobStart').onclick = () => {
   const pl = Object.values(SES.players);
   const dogs = pl.filter((p) => p.side === 'dog'); const roles = dogs.map((p) => p.role);
   if (new Set(roles).size !== roles.length) { $('lobErr').textContent = 'มีหมาบทบาทซ้ำกัน ให้เลือกใหม่ก่อน'; return; }
-  if (pl.filter((p) => p.side === 'ghost').length > 1) { $('lobErr').textContent = 'ผีมีได้คนเดียว'; return; }
+  if (pl.filter((p) => p.side === 'ghost').length > 1) { $('lobErr').textContent = 'ผีมีได้คนเดียว ให้อีกคนเปลี่ยนเป็นหมาก่อน'; return; }
+  if (dogs.length > 4) { $('lobErr').textContent = 'หมามีได้ 4 ตัว เล่น 5 คนต้องมี 1 คนเป็นผี'; return; }
   audioInit(); startHostMatch();
 };
 $('bLeave').onclick = () => leaveRoom();
