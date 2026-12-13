@@ -74,6 +74,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tabs button.sel{border-color:var(--gold);color:var(--gold);background:#2d2050}
 .tabs button.taken{opacity:.4}
 .tabs button small{font-size:10px;color:var(--muted)}
+/* all 10 tiles fit on one screen: no sideways scrolling, so both sides are always visible */
+.tabs{overflow-x:visible;scroll-snap-type:none}
+.tabs button{flex:1 1 0;min-width:0;width:auto;padding:3px}
+.tabs button img{width:100%;height:auto;aspect-ratio:76/52}
+.tabs button span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tabs .grp{padding:6px 2px;font-size:11px}
 /* dogs and ghosts look different in the picker */
 .tabs .grp{flex:0 0 auto;writing-mode:vertical-rl;transform:rotate(180deg);display:flex;align-items:center;justify-content:center;padding:6px 3px;border-radius:10px;font-size:12px;font-weight:700;letter-spacing:1px}
 .tabs .grp.dog{background:#3a2a12;color:#f0c46a;border:1px solid #a07a30}
@@ -336,6 +342,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
 </script>
-<script type="module" src="js/game.js?v=1797170406"></script>
+<script type="module" src="js/game.js?v=1797171540"></script>
 </body>
 </html>

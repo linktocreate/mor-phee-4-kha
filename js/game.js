@@ -4,10 +4,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { makeDog, makeGhost } from './models.js?v=1797170406';
-import { buildWorld, buildChest, resolve, los, setMap, MAPS, BOUNDS, BOXES, CIRCLES, runeTexture, findPath } from './world.js?v=1797170406';
-import { createSim, CFG, ROLES, ITEMS, ITEM_DESC, CHATS, GHOST_INFO, GHOSTS, ctxTargetFor, speedOf, dist, angLerp } from './sim.js?v=1797170406';
-import { myId, createRoom, joinRoom, findOpenRoom, room as openRoom } from './net.js?v=1797170406';
+import { makeDog, makeGhost } from './models.js?v=1797171540';
+import { buildWorld, buildChest, resolve, los, setMap, MAPS, BOUNDS, BOXES, CIRCLES, runeTexture, findPath } from './world.js?v=1797171540';
+import { createSim, CFG, ROLES, ITEMS, ITEM_DESC, CHATS, GHOST_INFO, GHOSTS, ctxTargetFor, speedOf, dist, angLerp } from './sim.js?v=1797171540';
+import { myId, createRoom, joinRoom, findOpenRoom, room as openRoom } from './net.js?v=1797171540';
 
 const $ = (id) => document.getElementById(id);
 const AUTO = location.hash === '#autotest';
@@ -965,7 +965,7 @@ function renderPicker(id, opts) {
     b.onclick = () => { if (taken) { pkSetModel(i); pkDetails(pd, i); return; } SFX.click(); opts.onPick(i); };
     tabs.append(b);
   }
-  requestAnimationFrame(() => tabs.querySelector('.sel')?.scrollIntoView({ inline: 'center', block: 'nearest' }));
+
   pkLoop();
 }
 function buildCards() {
